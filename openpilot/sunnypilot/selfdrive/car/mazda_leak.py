@@ -16,8 +16,8 @@ DAY_S = 86400.0
 
 
 def residual(values: dict[str, float], corner: str) -> float | None:
-  others = [values[name] for name in CORNERS if name != corner and values.get(name, -1) >= 0]
-  if values.get(corner, -1) < 0 or len(others) < 3:
+  others = [values[name] for name in CORNERS if name != corner and values.get(name, -1) > 0]
+  if values.get(corner, -1) <= 0 or len(others) < 3:
     return None
   return values[corner] - (sum(others) / len(others))
 

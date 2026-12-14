@@ -20,6 +20,7 @@ from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   DID_GAP_S,
   DID_TIMEOUT_S,
   MISSING_PSI,
+  MISSING_TEMP_F,
   MUX_WAIT_S,
   PAGE_OPEN_MIN_GAP_S,
   POLL_PERIOD_S,
@@ -29,6 +30,7 @@ from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   PollBackoff,
   Pressures,
   bus_from_safety_param,
+  merge_known,
   parse_count,
   reading_from_counts,
   read_request,
@@ -126,12 +128,23 @@ class Poller:
     self._ready_since = 0.0
     self._stopped_at = 0.0
     self._idle_logged: dict[str, float] = {}
+    self._leak_noted = False
+
+  def _say(self, key: str, text: str) -> None:
+    now = time.monotonic()
+    if now - self._idle_logged.get(key, -IDLE_LOG_S) >= IDLE_LOG_S:
+      self._idle_logged[key] = now
+      cloudlog.warning(text)
 
   def _idle(self, reason: str) -> None:
-    now = time.monotonic()
-    if now - self._idle_logged.get(reason, -IDLE_LOG_S) >= IDLE_LOG_S:
-      self._idle_logged[reason] = now
-      cloudlog.warning(f"mazda tpms idle: {reason}")
+    self._say(reason, f"mazda tpms idle: {reason}")
+
+  def _engaged(self) -> bool:
+    """True only when the state messages are live and say openpilot is steering or cruising."""
+    if not self.sm.alive["selfdriveState"] or not self.sm.alive["selfdriveStateSP"]:
+      return False
+    mads = self.sm["selfdriveStateSP"].mads
+    return bool(self.sm["selfdriveState"].enabled or mads.enabled or mads.active)
 
   def _controls_ready(self) -> bool:
     """card has initialized and the panda has had time to take the car safety mode."""
@@ -149,6 +162,8 @@ class Poller:
           if frame.src != bus or frame.address != RESPONSE_ADDR:
             continue
           count, nrc = parse_count(bytes(frame.dat), did)
+          if nrc == 0x78:  # response pending: the real answer follows
+            continue
           if count is not None or nrc is not None:
             return count, nrc
         if time.monotonic() >= deadline:
@@ -275,7 +290,7 @@ class Poller:
     # Engaged, or the control state is not live yet: do not transmit.
     if not _quiet(self.sm):
       self._idle("engaged or selfdriveState not live")
-      if startup:
+      if startup and self._engaged():
         self._startup_done = True
       return
     # card not initialized yet, or the panda is not in the car safety mode yet: a read now cannot work.
@@ -297,9 +312,15 @@ class Poller:
     sample = self.poll_once(bus, map_index)
     if sample is None:
       return
-    if sample.pressure_complete and sample.valid:
-      self.last = sample
-      self.last_unix_ms = int(time.time() * 1000)
+    replied = bool(sample.raw) or bool(sample.raw_temp)
+    if replied:
+      # The car answered. A sensor that is asleep answers with zero, so a partial read is a good read:
+      # fill in the corners that were heard and keep what an earlier cycle got.
+      merged = merge_known(self.last, sample)
+      fresh = sample.valid or any(v > MISSING_TEMP_F / 2 for v in sample.temps())
+      if fresh:
+        self.last_unix_ms = int(time.time() * 1000)
+      self.last = merged
       self.pad_locked = True
       self.backoff.success()
     else:
@@ -308,12 +329,14 @@ class Poller:
       self.backoff.failure()
       if self.backoff.stopped:
         cloudlog.warning("mazda tpms stopped after repeated failed reads")
-        self.last = _empty()
-        self.last_unix_ms = 0
+    self._say("cycle", f"mazda tpms read: replies={len(sample.raw or {}) + len(sample.raw_temp or {})}/{len(ALL_DIDS)} "
+                       f"psi={[round(v, 1) for v in sample.as_tuple()]} known={[round(v, 1) for v in self.last.as_tuple()]}")
     if startup:
       self._startup_done = True
     self._remember(bus, map_index)
-    if sample is not None and sample.pressure_complete and sample.valid:
+    # Leak history: once a drive, and only with all four tires really read (never a zero or a dash).
+    if not self._leak_noted and all(v > 0 for v in self.last.as_tuple()):
+      self._leak_noted = True
       self._note_leak()
 
 

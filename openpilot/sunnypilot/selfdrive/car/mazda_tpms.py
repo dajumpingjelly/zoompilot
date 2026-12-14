@@ -208,6 +208,25 @@ def reading_from_counts(counts: dict[int, int], temp_counts: dict[int, int], map
   )
 
 
+def merge_known(prev: Pressures, new: Pressures) -> Pressures:
+  """Per corner, the new reading if it is real, else the last real one from this drive.
+
+  A tire whose sensor is asleep answers with a zero count, which reads as missing. It must not
+  wipe a value an earlier cycle got, so a partial read only fills in what it heard."""
+  def pick(old: float, fresh: float, missing: float) -> float:
+    return fresh if fresh > missing / 2 else old
+  psi = {c: pick(getattr(prev, c), getattr(new, c), MISSING_PSI) for c in ("fl", "fr", "rl", "rr")}
+  tmp = {c: pick(getattr(prev, c), getattr(new, c), MISSING_TEMP_F) for c in ("fl_f", "fr_f", "rl_f", "rr_f")}
+  return Pressures(
+    valid=any(v >= 0 for v in psi.values()),
+    raw=dict(new.raw or {}),
+    raw_temp=dict(new.raw_temp or {}),
+    pressure_complete=new.pressure_complete,
+    **psi,
+    **tmp,
+  )
+
+
 # psi = kPa * PSI_PER_KPA, and 1 bar = 100 kPa, so psi per bar is 100 * PSI_PER_KPA.
 PSI_PER_BAR = 100.0 * PSI_PER_KPA
 

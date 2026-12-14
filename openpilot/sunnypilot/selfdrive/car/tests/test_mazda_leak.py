@@ -18,6 +18,16 @@ class TestLeak(unittest.TestCase):
     self.assertIn("RR down", alert_text("rr", 2.4, 3, False))
     self.assertIn("bar", alert_text("rr", 2.4, 3, True))
 
+  def test_zero_or_missing_never_counts(self):
+    self.assertIsNone(residual({"fl": 36, "fr": 36, "rl": 36, "rr": 0}, "rr"))
+    self.assertIsNone(residual({"fl": 36, "fr": 36, "rl": 0, "rr": 36}, "fl"))
+    now = 10 * 86400
+    history = [
+      {"t": now - 4 * 86400, "fl": 36, "fr": 36, "rl": 36, "rr": 36},
+      {"t": now - 3600, "fl": 36, "fr": 36, "rl": 36, "rr": 0},
+    ]
+    self.assertIsNone(worst(history, now))
+
 
 if __name__ == "__main__":
   unittest.main()

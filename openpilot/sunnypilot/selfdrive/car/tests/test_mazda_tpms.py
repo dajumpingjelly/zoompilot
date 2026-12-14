@@ -28,6 +28,7 @@ from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   format_readout,
   grid_rows,
   layout_corner_card,
+  merge_known,
   parse_count,
   plausible_count,
   plausible_temp_count,
@@ -163,6 +164,27 @@ class TestMazdaTpmsProtocol(unittest.TestCase):
     self.assertTrue(backoff.stopped)
     backoff.success()
     self.assertFalse(backoff.stopped)
+
+  def test_partial_read_fills_only_what_was_heard(self):
+    # Only 2A07 and 2A0C carry data (the rest answer 0): that is a good partial read.
+    first = reading_from_counts({0x2A05: 0, 0x2A06: 0, 0x2A07: 100, 0x2A08: 0}, {0x2A0C: 75}, 0)
+    self.assertTrue(first.valid)
+    self.assertEqual(sum(1 for v in first.as_tuple() if v >= 0), 1)
+    # Next cycle another sensor wakes and 2A07 now answers 0: the known value stays, the new one is added.
+    second = reading_from_counts({0x2A05: 0, 0x2A06: 110, 0x2A07: 0, 0x2A08: 0}, {}, 0)
+    merged = merge_known(first, second)
+    self.assertEqual(merged.fr, first.fr)
+    self.assertGreater(merged.rl, 0)
+    self.assertEqual(merged.fl, MISSING_PSI)
+    self.assertEqual(merged.rr, MISSING_PSI)
+    self.assertGreater(merged.fr_f, MISSING_TEMP_F) 
+    self.assertEqual(format_psi(merged.fl), "--")
+
+  def test_nothing_known_merges_to_nothing(self):
+    empty = reading_from_counts({}, {}, 0)
+    merged = merge_known(empty, reading_from_counts({0x2A05: 0}, {}, 0))
+    self.assertFalse(merged.valid)
+    self.assertEqual(merged.as_tuple(), (MISSING_PSI,) * 4)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ repo; a `tools/mazda_long/...` path in these notes is relative to that repo.
 - lateral-tune.md: v0/v1/v2 lineage, the v2 mechanisms and their attribution, the
   steer-limit classifier, the speed-bin learner and its cache
 - lateral-tune-roadmap.md: the empirical roadmap for the torque tune
+- mazda-light-gas.md: the light-gas alert (a light foot on the gas while cruise is on)
 - cruise-arbiter.md: setpoint ownership, SLA sessions, dismiss semantics, the reconciler
 - icbm.md: activation on demand, the button servo, actuation profiles, fast mode, restore
   quiet window

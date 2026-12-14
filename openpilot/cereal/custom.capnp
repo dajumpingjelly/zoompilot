@@ -626,6 +626,7 @@ struct OnroadEventZP @0xeff60a9f4d5cb12f {
     angleEpsCalInvalid @20;
     angleEpsProtocol @21;
     angleEpsFlashLocked @22;
+    lightGas @23;                # light gas (mazda_light_gas.py)
   }
 }
 
@@ -718,6 +719,10 @@ struct CarStateZP @0xc879af11c43cb400 {
   # The PCM's coast line on a car whose carstate models it (Mazda under the radar race, opendbc
   # car/mazda/coast.py). Logged only: nothing reads it on the car yet. Default on every other car.
   coastModel @7 :CoastModel;
+  # Light gas: ENGINE_DATA PEDAL_GAS raw count (0-4095), read by card from its Mazda parser
+  # (mazda_light_gas.PedalCount). 0 on every other car, and until the first frame. Not a
+  # percent: the DBC's "%" label does not match this scale.
+  pedalGas @8 :UInt16;
 
   struct CoastModel {
     # a known gear: the line below means something

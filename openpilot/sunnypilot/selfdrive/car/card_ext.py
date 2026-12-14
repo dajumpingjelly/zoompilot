@@ -76,9 +76,6 @@ class CardExt:
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, params: Params, sm, v_cruise_helper, CI) -> None:
     self.sm = sm
     self.v_cruise_helper = v_cruise_helper
-    # light gas (mazda_light_gas.py): Mazda's raw PEDAL_GAS count, from card's own CAN parser
-    from openpilot.sunnypilot.selfdrive.car.mazda_light_gas import PedalCount
-    self.light_gas_pedal = PedalCount(CP.brand, CI)
     # The stock ECU transition contract (opendbc/sunnypilot/car/stock_ecu.py): a controller that
     # silences a stock ECU under openpilot longitudinal exposes `stock_ecu_state`; nothing
     # brand-specific is read here. The hand-back server answers the lifecycle's requests off it.
@@ -87,9 +84,6 @@ class CardExt:
     self.handback = StockEcuHandBackServer(params)
     # tires: mazdatpmsd's reads go out on card's sendcan (mazda_tpms_send.py)
     self.tpms = TpmsForwarder(CP.brand)
-    # turbo cooldown (mazda_turbo_cooldown.py): Mazda only, toggled by MazdaTurboCooldown
-    from openpilot.sunnypilot.selfdrive.car.mazda_turbo_cooldown import TurboCard
-    self.turbo = TurboCard(CP.brand, CI, params)
 
   def update_v_cruise_post(self, CS, CS_SP) -> None:
     helper = self.v_cruise_helper
@@ -112,14 +106,6 @@ class CardExt:
     fill_angle_eps(CS_SP.zoompilot.angleEps, self.car_state, self.controller)
     # the PCM's coast line, on the brands whose carstate models it (logged only)
     fill_coast_model(CS_SP.zoompilot.coastModel, self.car_state)
-    # light gas: the raw pedal count the alert reads (0 on other brands)
-    CS_SP.zoompilot.pedalGas = self.light_gas_pedal.read()
-    # turbo cooldown: the estimate and its countdown
-    self.turbo.update(CS, CS_SP)
-
-  def observe_can(self, can_list) -> None:
-    """turbo cooldown: card's raw frames, for the coolant byte the carstate does not parse."""
-    self.turbo.observe_can(can_list)
 
   @property
   def stock_ecu_state(self) -> StockEcuState:
@@ -138,4 +124,3 @@ class CardExt:
   def update_params(self) -> None:
     # rides card's params thread, keeping param reads off the 100 Hz path
     self.handback.update_params()
-    self.turbo.update_params()  # turbo cooldown

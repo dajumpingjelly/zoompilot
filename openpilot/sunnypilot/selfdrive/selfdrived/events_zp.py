@@ -81,15 +81,6 @@ def stock_ecu_not_ready_alert(CP: car.CarParams, CS: car.CarState, sm: messaging
   return NoEntryAlert(line, alert_text_1=title)
 
 
-def turbo_cooling_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  wait = int(sm['carStateSP'].zoompilot.turboWaitS)
-  return Alert(
-    "Turbo cooling",
-    f"wait {wait}s, then shut off",
-    AlertStatus.normal, AlertSize.mid,
-    Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2)
-
-
 def _set_speed_ms(CS: car.CarState, sm: messaging.SubMaster) -> float:
   v_cruise_cluster = CS.vCruiseCluster
   set_speed = sm['controlsState'].deprecated.vCruise if v_cruise_cluster == 0.0 else v_cruise_cluster
@@ -324,31 +315,6 @@ EVENTS_ZP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "Using small model",
       AlertStatus.userPrompt, AlertSize.mid,
       Priority.MID, VisualAlert.steerRequired, AudibleAlert.warningSoft, .2),
-  },
-
-  # light gas: a light foot on the gas while cruise stays engaged. gasPressedOverride is the silent
-  # override (no text, no chime). This one waits 1 s of a light press, then says so.
-  # A firmer press is a deliberate acceleration and does not raise it. prompt plays once.
-  EventNameZP.lightGas: {
-    ET.WARNING: Alert(
-      "Foot on gas",
-      "car won't brake",
-      AlertStatus.userPrompt, AlertSize.mid,
-      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1, creation_delay=1.0),
-  },
-
-  # Turbo cooldown (sunnypilot/selfdrive/car/mazda_turbo_cooldown.py). Parked after a drive, the
-  # estimate counts down the idle time it still wants; at zero, one chime and "safe to shut off".
-  # PERMANENT, so they show whether or not openpilot is engaged.
-  EventNameZP.turboCooling: {
-    ET.PERMANENT: turbo_cooling_alert,
-  },
-  EventNameZP.turboCooled: {
-    ET.PERMANENT: Alert(
-      "Safe to shut off",
-      "turbo has cooled down",
-      AlertStatus.normal, AlertSize.mid,
-      Priority.LOWEST, VisualAlert.none, AudibleAlert.prompt, .2),
   },
 }
 

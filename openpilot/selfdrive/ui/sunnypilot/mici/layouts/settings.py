@@ -11,7 +11,6 @@ from openpilot.selfdrive.ui.mici.widgets.button import BigCircleButton
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigDialog
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.cruise import CruiseLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.developer import DeveloperLayoutMiciSP
-from openpilot.selfdrive.ui.sunnypilot.mici.layouts.driving import DrivingLayoutMiciSP  # light gas
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.display import DisplayLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.models import ModelsLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.software import SoftwareLayoutSP
@@ -19,7 +18,6 @@ from openpilot.selfdrive.ui.sunnypilot.mici.layouts.steering import SteeringLayo
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.sunnylink import SunnylinkLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.tires import TiresLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.trips import TripsLayoutMici
-from openpilot.selfdrive.ui.sunnypilot.mici.layouts.turbo import TurboLayoutMici  # turbo cooldown
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.visuals import VisualsLayoutMici
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.sunnypilot.ui_state import set_always_offroad
@@ -31,17 +29,9 @@ from openpilot.system.ui.lib.multilang import tr
 # register.
 OP.DeveloperLayoutMici = DeveloperLayoutMiciSP
 OP.SoftwareLayoutMici = SoftwareLayoutSP
-# light gas: Settings > driving carries the light gas alert switch (layouts/driving.py)
-OP.DrivingLayoutMici = DrivingLayoutMiciSP
 
 SP_ICON = "../../sunnypilot/selfdrive/assets/offroad"
 BIG_ICON_SIZE = 110
-
-
-class TurboSettingsButton(SettingsBigButton):
-  def _get_label_font_size(self):
-    # "turbo cooldown" is 492 px wide in Inter Bold 64, past the card's 322 px; 40 keeps it on one line (307 px).
-    return 40
 
 
 class SunnylinkBigButton(SettingsBigButton):
@@ -113,12 +103,6 @@ class SettingsLayoutSP(OP.SettingsLayout):
     self._disable_offroad_btn.set_click_callback(lambda: self._handle_always_offroad(False))
     self._disable_offroad_btn.set_visible(lambda: ui_state.always_offroad)
 
-    # turbo cooldown: its card, Mazda only (turbo.py)
-    turbo_panel = TurboLayoutMici()
-    turbo_btn = TurboSettingsButton(tr("turbo cooldown"), "", gui_app.texture("icons_mici/wheel.png", 64, 64))
-    turbo_btn.set_click_callback(lambda: gui_app.push_widget(turbo_panel))
-    turbo_btn.set_visible(lambda: ui_state.offroad_brand() == "mazda")
-
     items = self._scroller._items.copy()
     for i, btn in enumerate(sp_buttons):
       items.insert(1 + i, btn)
@@ -133,7 +117,6 @@ class SettingsLayoutSP(OP.SettingsLayout):
     items.insert(0, self._disable_offroad_btn)
     # end slot: enable-offroad (right of developer)
     items.append(self._enable_offroad_btn_offroad)
-    items.append(turbo_btn)  # turbo cooldown
 
     self._scroller._items.clear()
     for item in items:

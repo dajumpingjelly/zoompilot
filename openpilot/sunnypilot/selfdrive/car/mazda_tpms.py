@@ -41,6 +41,12 @@ CORNER_MAP_ND2 = {"fl": 0x2A05, "fr": 0x2A07, "rl": 0x2A06, "rr": 0x2A08}
 # a 2025 CX-5. Front and rear are swapped relative to the ND2 measurement.
 CORNER_MAP_PELICAN = {"fl": 0x2A06, "fr": 0x2A08, "rl": 0x2A05, "rr": 0x2A07}
 CORNER_MAPS = (CORNER_MAP_ND2, CORNER_MAP_PELICAN)
+# The two label sets are each other's front/rear mirror: FL<->RL, FR<->RR (checked in the tests).
+# Readings are kept in CANONICAL_MAP labels and only turned into the chosen labels when shown, so
+# flipping "swap front to rear" moves every value to its mirrored corner instead of mixing the
+# old labels with the new ones.
+CANONICAL_MAP = 0
+FRONT_REAR = {"fl": "rl", "fr": "rr", "rl": "fl", "rr": "fr"}
 
 # Must match MazdaSafetyFlags in opendbc. One bit, never both.
 TPMS_OBD_BIT = 128
@@ -235,6 +241,50 @@ def merge_known(prev: Pressures, new: Pressures) -> Pressures:
     **psi,
     **tmp,
   )
+
+
+def swap_front_rear(p: Pressures) -> Pressures:
+  """The same reading with front and rear exchanged: FL<->RL, FR<->RR, pressures and temperatures."""
+  return Pressures(
+    valid=p.valid,
+    fl=p.rl, fr=p.rr, rl=p.fl, rr=p.fr,
+    fl_f=p.rl_f, fr_f=p.rr_f, rl_f=p.fl_f, rr_f=p.fr_f,
+    raw=dict(p.raw or {}),
+    raw_temp=dict(p.raw_temp or {}),
+    pressure_complete=p.pressure_complete,
+  )
+
+
+def in_map(canonical: Pressures, map_index: int) -> Pressures:
+  """A CANONICAL_MAP reading in the labels of map_index."""
+  return canonical if int(map_index) == CANONICAL_MAP else swap_front_rear(canonical)
+
+
+def swap_row(row: dict) -> dict:
+  """A saved reading or history row (keys fl/fr/rl/rr and flF/frF/rlF/rrF) with front and rear exchanged."""
+  out = dict(row)
+  for a, b in (("fl", "rl"), ("fr", "rr"), ("flF", "rlF"), ("frF", "rrF")):
+    if a in row or b in row:
+      out[a], out[b] = row.get(b, MISSING_PSI if len(a) == 2 else MISSING_TEMP_F), row.get(a, MISSING_PSI if len(a) == 2 else MISSING_TEMP_F)
+  return out
+
+
+class TireState:
+  """The last real value of each sensor this drive, in CANONICAL_MAP labels.
+
+  The read itself is by DID, so it never depends on the swap setting. view() applies the setting."""
+
+  def __init__(self):
+    self.canonical = Pressures(False, raw={})
+
+  def update(self, counts: dict[int, int], temp_counts: dict[int, int]) -> Pressures:
+    """Merge one cycle's replies. Returns that cycle's own sample (canonical labels)."""
+    sample = reading_from_counts(counts, temp_counts, CANONICAL_MAP)
+    self.canonical = merge_known(self.canonical, sample)
+    return sample
+
+  def view(self, map_index: int) -> Pressures:
+    return in_map(self.canonical, map_index)
 
 
 # psi = kPa * PSI_PER_KPA, and 1 bar = 100 kPa, so psi per bar is 100 * PSI_PER_KPA.

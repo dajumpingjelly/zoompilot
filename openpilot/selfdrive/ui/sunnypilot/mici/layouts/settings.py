@@ -11,7 +11,7 @@ from openpilot.selfdrive.ui.mici.widgets.button import BigCircleButton
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigDialog
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.cruise import CruiseLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.developer import DeveloperLayoutMiciSP
-from openpilot.selfdrive.ui.sunnypilot.mici.layouts.gas import GasLayoutMici
+from openpilot.selfdrive.ui.sunnypilot.mici.layouts.driving import DrivingLayoutMiciSP  # light gas
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.display import DisplayLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.models import ModelsLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.software import SoftwareLayoutSP
@@ -19,7 +19,7 @@ from openpilot.selfdrive.ui.sunnypilot.mici.layouts.steering import SteeringLayo
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.sunnylink import SunnylinkLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.tires import TiresLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.trips import TripsLayoutMici
-from openpilot.selfdrive.ui.sunnypilot.mici.layouts.turbo import TurboLayoutMici
+from openpilot.selfdrive.ui.sunnypilot.mici.layouts.turbo import TurboLayoutMici  # turbo cooldown
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.visuals import VisualsLayoutMici
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.sunnypilot.ui_state import set_always_offroad
@@ -31,6 +31,8 @@ from openpilot.system.ui.lib.multilang import tr
 # register.
 OP.DeveloperLayoutMici = DeveloperLayoutMiciSP
 OP.SoftwareLayoutMici = SoftwareLayoutSP
+# light gas: Settings > driving carries the light gas alert switch (layouts/driving.py)
+OP.DrivingLayoutMici = DrivingLayoutMiciSP
 
 SP_ICON = "../../sunnypilot/selfdrive/assets/offroad"
 BIG_ICON_SIZE = 110
@@ -81,6 +83,7 @@ class SettingsLayoutSP(OP.SettingsLayout):
       btn.set_click_callback(lambda p=panel: gui_app.push_widget(p))
       sp_buttons.append(btn)
 
+    # tires: the tires card, Mazda only (tires.py)
     tires_panel = TiresLayoutMici()
     tires_btn = SettingsBigButton(tr("tires"), "", gui_app.texture("icons_mici/settings/tire.png", 64, 64))
     tires_btn.set_click_callback(lambda: gui_app.push_widget(tires_panel))
@@ -110,11 +113,7 @@ class SettingsLayoutSP(OP.SettingsLayout):
     self._disable_offroad_btn.set_click_callback(lambda: self._handle_always_offroad(False))
     self._disable_offroad_btn.set_visible(lambda: ui_state.always_offroad)
 
-    gas_panel = GasLayoutMici()
-    gas_btn = SettingsBigButton(tr("light gas"), "", gui_app.texture("icons_mici/wheel.png", 64, 64))
-    gas_btn.set_click_callback(lambda: gui_app.push_widget(gas_panel))
-    gas_btn.set_visible(lambda: ui_state.offroad_brand() == "mazda")
-
+    # turbo cooldown: its card, Mazda only (turbo.py)
     turbo_panel = TurboLayoutMici()
     turbo_btn = TurboSettingsButton(tr("turbo cooldown"), "", gui_app.texture("icons_mici/wheel.png", 64, 64))
     turbo_btn.set_click_callback(lambda: gui_app.push_widget(turbo_panel))
@@ -123,10 +122,10 @@ class SettingsLayoutSP(OP.SettingsLayout):
     items = self._scroller._items.copy()
     for i, btn in enumerate(sp_buttons):
       items.insert(1 + i, btn)
-    items.insert(1 + len(sp_buttons), tires_btn)
     # sunnylink sits right after software (base order: toggles, network, device,
     # software, firehose, developer, shifted by the sp panels above)
-    # +1 for the tires card inserted with the other zoompilot panels
+    # tires: the tires card goes right after the sp panels; sunnylink moves one slot to make room
+    items.insert(1 + len(sp_buttons), tires_btn)
     items.insert(len(sp_buttons) + 5, sunnylink_btn)
 
     # front slots (only one ever visible at a time): exit-always-offroad, then enable-onroad
@@ -134,8 +133,7 @@ class SettingsLayoutSP(OP.SettingsLayout):
     items.insert(0, self._disable_offroad_btn)
     # end slot: enable-offroad (right of developer)
     items.append(self._enable_offroad_btn_offroad)
-    items.append(gas_btn)
-    items.append(turbo_btn)
+    items.append(turbo_btn)  # turbo cooldown
 
     self._scroller._items.clear()
     for item in items:

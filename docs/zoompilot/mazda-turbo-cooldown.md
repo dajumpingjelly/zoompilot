@@ -56,7 +56,7 @@ panda firmware, a reflash, and the same engaged/MADS gating the tire reads have.
 ## The model
 
 Code: openpilot/sunnypilot/selfdrive/car/mazda_turbo_cooldown.py, run by card every 10 ms
-(card_ext.update_turbo). card writes CarStateZP.coolantTemp, turboWaitS and turboSafe;
+(TurboCard, called from card_ext). card writes CarStateZP.coolantTemp, turboWaitS and turboSafe;
 selfdrived turns them into OnroadEventZP.turboCooling / turboCooled (permanent alerts, so
 they show engaged or not).
 

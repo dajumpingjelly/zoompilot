@@ -9,7 +9,9 @@ press. A light press that moves the car reads about 52-84. Those numbers are
 from logged CX-5 routes in opendbc car/mazda/values.py, not from this car.
 
 The DBC labels PEDAL_GAS as "%" with a max of 255. The signal is 12 bits and
-the code treats it as a raw count from 0 to 4095. Full throttle is about 3600-4000
+the code treats it as a raw count from 0 to 4095. card reads it from its own
+Mazda CAN parser (PedalCount), which already parses ENGINE_DATA, and logs it as
+carStateSP.zoompilot.pedalGas. Nothing in opendbc changes for this. Full throttle is about 3600-4000
 of that count (see LIGHT_GAS_MAX).
 
 A press at or under LIGHT_GAS_MAX is the accidental one. Above that, the
@@ -36,3 +38,21 @@ def light_press(gas_pressed: bool, pedal: int) -> bool:
   # gasPressed is the gate: it turns on above 32 and stays on down to 16, so a press that eases
   # into the 17-32 band is still a press. Raw alone is not enough: a resting foot reads 4-20.
   return bool(gas_pressed) and 0 < raw <= LIGHT_GAS_MAX
+
+
+class PedalCount:
+  """The ENGINE_DATA PEDAL_GAS raw count from card's own Mazda pt parser. 0 on other brands."""
+
+  def __init__(self, brand: str, CI):
+    self.parser = None
+    if brand == "mazda":
+      from opendbc.car import Bus
+      self.parser = getattr(CI, "can_parsers", {}).get(Bus.pt)
+
+  def read(self) -> int:
+    if self.parser is None:
+      return 0
+    try:
+      return int(self.parser.vl["ENGINE_DATA"]["PEDAL_GAS"]) & 0xFFFF
+    except (KeyError, TypeError, ValueError):
+      return 0

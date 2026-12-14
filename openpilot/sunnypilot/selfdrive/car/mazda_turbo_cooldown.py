@@ -11,7 +11,7 @@ No turbo temperature exists for openpilot to read on this car:
 
 So this estimates heat from what the engine is actually doing, every 10 ms:
   load    how hard the engine works, 0 to 1. The larger of the gas pedal (ENGINE_DATA
-          PEDAL_GAS, 4000 is a full press) and the road power the car needs to hold its speed
+          PEDAL_GAS, read from card's own parser, 4000 is a full press) and the road power the car needs to hold its speed
           and acceleration (mass, drag and rolling resistance), divided by the engine's ~190 kW
           and doubled (ROAD_GAIN, fitted to logged CX-5 drives). The second one covers cruise
           control, when the pedal is up but the engine still works.
@@ -138,3 +138,64 @@ class TurboCooldown:
   @property
   def safe_now(self) -> bool:
     return self.done_s > 0.0
+
+
+class TurboCard:
+  """card's side: coolant from the raw frames, RPM and pedal from card's Mazda parser, the
+  estimate every frame, and the result on carStateSP.zoompilot (coolantTemp, turboWaitS,
+  turboSafe). Toggled by MazdaTurboCooldown. A bug here stops the estimate, never card."""
+
+  def __init__(self, brand: str, CI, params):
+    self.params = params
+    self.model = TurboCooldown() if brand == "mazda" else None
+    self.parser = None
+    if self.model is not None:
+      from opendbc.car import Bus
+      self.parser = getattr(CI, "can_parsers", {}).get(Bus.pt)
+    self.on = True
+    self.coolant_raw: int | None = None
+    self.t: float | None = None
+    self.error_logged = False
+
+  def observe_can(self, can_list) -> None:
+    """Coolant from CHECK_AND_TEMP (0x420, bus 0), which the Mazda carstate does not parse."""
+    if self.model is None:
+      return
+    for _, frames in can_list:
+      for address, dat, src in frames:
+        if address == COOLANT_ADDR and src == 0 and len(dat) >= 1:
+          self.coolant_raw = dat[0]
+
+  def update(self, CS, CS_SP) -> None:
+    import time
+    from opendbc.car import structs
+    CS_SP.zoompilot.coolantTemp = coolant_c(self.coolant_raw) if self.coolant_raw is not None else -100.0
+    if self.model is None:
+      return
+    try:
+      now = time.monotonic()
+      dt = 0.01 if self.t is None else min(0.1, max(0.0, now - self.t))
+      self.t = now
+      if not self.on or self.parser is None:
+        self.model.update(dt, 0.0, 0.0, 0.0, 0.0, False)
+        return
+      engine = self.parser.vl["ENGINE_DATA"]
+      parked = CS.gearShifter == structs.CarState.GearShifter.park and CS.standstill
+      coolant = coolant_c(self.coolant_raw) if self.coolant_raw is not None else None
+      self.model.update(dt, float(engine["RPM"]), float(engine["PEDAL_GAS"]), CS.vEgo, CS.aEgo, parked, coolant)
+      CS_SP.zoompilot.turboWaitS = float(self.model.show_wait_s)
+      CS_SP.zoompilot.turboSafe = self.model.safe_now
+    except Exception:
+      if not self.error_logged:
+        self.error_logged = True
+        from openpilot.common.swaglog import cloudlog
+        cloudlog.exception("mazda turbo cooldown: estimate stopped")
+      self.model = None
+
+  def update_params(self) -> None:
+    if self.model is None:
+      return
+    try:
+      self.on = self.params.get_bool("MazdaTurboCooldown")
+    except Exception:
+      self.on = True  # a missing key before the param list is rebuilt reads as on

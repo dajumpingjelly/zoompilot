@@ -17,6 +17,7 @@ from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   ALL_DIDS,
+  CANONICAL_MAP,
   DID_GAP_S,
   DID_TIMEOUT_S,
   MISSING_PSI,
@@ -29,11 +30,12 @@ from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   TEMP_DIDS,
   PollBackoff,
   Pressures,
+  TireState,
   bus_from_safety_param,
-  merge_known,
+  in_map,
   parse_count,
-  reading_from_counts,
   read_request,
+  swap_row,
 )
 
 FINGERPRINT = "MAZDA_CX5_2022"
@@ -129,7 +131,9 @@ class Poller:
     self.sm.update(250)
     self.backoff = PollBackoff()
     self._logged_hold = False
-    self.last = _empty()
+    # readings by sensor, in CANONICAL_MAP labels; the swap setting is applied only when shown
+    self.tires = TireState()
+    self._map_seen: int | None = None
     self.pad = 0x00
     self.pad_locked = False
     self.last_unix_ms = 0
@@ -208,7 +212,12 @@ class Poller:
       time.sleep(0.05)
     return False
 
-  def poll_once(self, bus: int, map_index: int, require_page: bool = True) -> Pressures | None:
+  @property
+  def last(self) -> Pressures:
+    """The merged reading, canonical labels."""
+    return self.tires.canonical
+
+  def poll_once(self, bus: int, require_page: bool = True) -> tuple[dict[int, int], dict[int, int]] | None:
     """None when openpilot is controlling: not a failed read, and the mux is dropped.
 
     require_page is False for the once-a-drive startup read, which runs with the tires page closed."""
@@ -220,7 +229,7 @@ class Poller:
         return None
       if mux and not self._set_mux(True):
         self._idle("OBD multiplexer did not switch on (pandad MazdaTpmsObdActive)")
-        return _empty()
+        return {}, {}
       if not _quiet(self.sm):
         return None
       pad = self.pad
@@ -239,32 +248,70 @@ class Poller:
     finally:
       if mux:
         self.params.put_bool("MazdaTpmsObdRequest", False)
-    # A missing temperature must not throw away a good pressure cycle.
-    return reading_from_counts(counts, temp_counts, map_index)
+    # By DID: which corner a DID is depends on the swap setting, applied only when shown.
+    return counts, temp_counts
 
   def _remember(self, bus: int, map_index: int) -> None:
+    shown = in_map(self.last, map_index)
     payload = {
-      "fl": self.last.fl, "fr": self.last.fr, "rl": self.last.rl, "rr": self.last.rr,
-      "flF": self.last.fl_f, "frF": self.last.fr_f, "rlF": self.last.rl_f, "rrF": self.last.rr_f,
-      "unixMs": self.last_unix_ms, "valid": self.last.valid,
+      "fl": shown.fl, "fr": shown.fr, "rl": shown.rl, "rr": shown.rr,
+      "flF": shown.fl_f, "frF": shown.fr_f, "rlF": shown.rl_f, "rrF": shown.rr_f,
+      "unixMs": self.last_unix_ms, "valid": shown.valid, "map": int(map_index),
     }
     self.params.put("MazdaTpmsLast", payload)
-    _publish(self.pm, self.last, bus, map_index, self.last_unix_ms)
+    _publish(self.pm, shown, bus, map_index, self.last_unix_ms)
+
+  def _history(self, map_index: int) -> list[dict]:
+    """MazdaTireHistory in canonical labels. Rows saved before the swap fix carry no "canon" mark;
+    they were saved in whatever labels were set then, taken to be the current setting."""
+    history = self.params.get("MazdaTireHistory")
+    if not isinstance(history, list):
+      return []
+    rows = []
+    for row in history:
+      if not isinstance(row, dict):
+        continue
+      if not row.get("canon"):
+        row = swap_row(row) if int(map_index) != CANONICAL_MAP else dict(row)
+        row["canon"] = 1
+      rows.append(row)
+    return rows
+
+  def _map_changed(self, old: int, new: int) -> None:
+    """swap front to rear was flipped. Saved readings and the leak note move to the mirrored corner."""
+    from openpilot.sunnypilot.selfdrive.car.mazda_leak import swap_alert_corner
+    saved = self.params.get("MazdaTpmsLast")
+    if isinstance(saved, dict) and int(saved.get("map", old)) != new:
+      saved = swap_row(saved)
+      saved["map"] = int(new)
+      self.params.put("MazdaTpmsLast", saved)
+    dismissed = self.params.get("MazdaLeakDismissed") or ""
+    if dismissed:
+      self.params.put("MazdaLeakDismissed", swap_alert_corner(dismissed))
+    if self._last_alert:
+      self._last_alert = swap_alert_corner(self._last_alert)
+    if self.params.get("Offroad_TireLeak") is not None and self._last_alert:
+      from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
+      set_offroad_alert("Offroad_TireLeak", True, extra_text=self._last_alert)
+    if self.last.valid:
+      fingerprint, bus = _fingerprint_and_bus(self.params)
+      _publish(self.pm, in_map(self.last, new), bus if bus is not None else 0, new, self.last_unix_ms)
 
   def _note_leak(self) -> None:
     if not self.params.get_bool("MazdaLeakAlerts") or not self.last.valid:
       return
     from openpilot.sunnypilot.selfdrive.car.mazda_leak import alert_text, worst
     from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
-    history = self.params.get("MazdaTireHistory")
-    if not isinstance(history, list):
-      history = []
+    map_index = int(self.params.get("MazdaTpmsCornerMap", return_default=True) or 0)
+    history = self._history(map_index)
     history.append({
-      "t": time.time(), "fl": self.last.fl, "fr": self.last.fr, "rl": self.last.rl, "rr": self.last.rr,
+      "t": time.time(), "fl": self.last.fl, "fr": self.last.fr, "rl": self.last.rl, "rr": self.last.rr, "canon": 1,
     })
     history = history[-40:]
     self.params.put("MazdaTireHistory", history)
-    hit = worst(history, time.time())
+    # the leak check names a corner, so it runs in the labels the driver chose
+    shown = history if map_index == CANONICAL_MAP else [swap_row(row) for row in history]
+    hit = worst(shown, time.time())
     if hit is None:
       return
     corner, drop, days = hit
@@ -278,6 +325,10 @@ class Poller:
     set_offroad_alert("Offroad_TireLeak", True, extra_text=text)
 
   def step(self) -> None:
+    map_now = int(self.params.get("MazdaTpmsCornerMap", return_default=True) or 0)
+    if self._map_seen is not None and map_now != self._map_seen:
+      self._map_changed(self._map_seen, map_now)
+    self._map_seen = map_now
     page = self.params.get_bool("MazdaTpmsPageOpen")
     startup = self.params.get_bool("MazdaLeakAlerts") and not self._startup_done
     if not page and not startup:
@@ -300,7 +351,7 @@ class Poller:
         cloudlog.warning("mazda tpms page is open but the safety bit was not latched this drive")
         self._logged_hold = True
       self._idle(f"fingerprint={fingerprint!r} bus={bus} stopped={self.backoff.stopped}")
-      _publish(self.pm, self.last if self.last.valid else _empty(), bus_i, map_index, self.last_unix_ms)
+      _publish(self.pm, in_map(self.last, map_index) if self.last.valid else _empty(), bus_i, map_index, self.last_unix_ms)
       return
     # Engaged, or the control state is not live yet: do not transmit.
     why = _quiet_reason(self.sm)
@@ -325,18 +376,18 @@ class Poller:
     now = time.monotonic()
     self.last_poll = now
     self._next_poll = now + POLL_PERIOD_S
-    sample = self.poll_once(bus, map_index, require_page=page)
-    if sample is None:
+    polled = self.poll_once(bus, require_page=page)
+    if polled is None:
       return
-    replied = bool(sample.raw) or bool(sample.raw_temp)
+    counts, temp_counts = polled
+    replied = bool(counts) or bool(temp_counts)
     if replied:
       # The car answered. A sensor that is asleep answers with zero, so a partial read is a good read:
-      # fill in the corners that were heard and keep what an earlier cycle got.
-      merged = merge_known(self.last, sample)
+      # fill in the sensors that were heard and keep what an earlier cycle got.
+      sample = self.tires.update(counts, temp_counts)
       fresh = sample.valid or any(v > MISSING_TEMP_F / 2 for v in sample.temps())
       if fresh:
         self.last_unix_ms = int(time.time() * 1000)
-      self.last = merged
       self.pad_locked = True
       self.backoff.success()
     else:
@@ -345,8 +396,8 @@ class Poller:
       self.backoff.failure()
       if self.backoff.stopped:
         cloudlog.warning("mazda tpms stopped after repeated failed reads")
-    self._say("cycle", f"mazda tpms read: replies={len(sample.raw or {}) + len(sample.raw_temp or {})}/{len(ALL_DIDS)} "
-                       f"psi={[round(v, 1) for v in sample.as_tuple()]} known={[round(v, 1) for v in self.last.as_tuple()]}")
+    self._say("cycle", f"mazda tpms read: replies={len(counts) + len(temp_counts)}/{len(ALL_DIDS)} "
+                       f"known={[round(v, 1) for v in in_map(self.last, map_index).as_tuple()]} map={map_index}")
     if startup:
       self._startup_done = True
     self._remember(bus, map_index)

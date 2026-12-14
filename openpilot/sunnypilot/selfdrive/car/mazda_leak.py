@@ -2,8 +2,9 @@
 
 The comparison is each tire minus the average of the other three, so a cold
 morning that drops every tire does not look like a leak. Absolute psi is not
-the test. Corner names follow the swap-front-to-rear setting already stored
-with the pressures.
+the test. mazdatpmsd keeps the history in one fixed label set and hands this
+module the rows in the labels "swap front to rear" chose, so a flip renames
+every corner at once.
 """
 from __future__ import annotations
 
@@ -59,6 +60,13 @@ def worst(history: list[dict], now_s: float) -> tuple[str, float, float] | None:
     return None
   found.sort(key=lambda item: item[1], reverse=True)
   return found[0]
+
+
+def swap_alert_corner(text: str) -> str:
+  """An alert_text() string with its corner moved front<->rear (FL<->RL, FR<->RR)."""
+  mirror = {"FL": "RL", "RL": "FL", "FR": "RR", "RR": "FR"}
+  head, sep, rest = text.partition(" ")
+  return mirror[head] + sep + rest if head in mirror else text
 
 
 def alert_text(corner: str, drop_psi: float, days: float, metric: bool) -> str:

@@ -10,7 +10,7 @@ from opendbc.car import structs
 
 from opendbc.car.chrysler.values import RAM_DT
 from opendbc.car.mazda.values import MazdaFlags, radar_teardown
-from openpilot.sunnypilot.selfdrive.car.mazda_light_gas import light_press
+from openpilot.sunnypilot.selfdrive.car.mazda_light_gas import light_press  # light gas
 from openpilot.selfdrive.selfdrived.events import Events
 from openpilot.sunnypilot.mads.mads import SET_SPEED_BUTTONS
 from opendbc.sunnypilot.car.stock_ecu import ENGAGES_NORMALLY
@@ -74,9 +74,9 @@ class CarSpecificEventsSP:
     # an EPS flash or restore from the developer page that has not ended with the expected image
     # (sunnypilot/system/eps_flash): no Mazda steering until it is finished, read once per session
     self.eps_flash_locked = params.get_bool(EPS_FLASH_LOCK_KEY)
+    # light gas: MazdaLightGas, default on; a missing key before the param list is rebuilt reads as on
     self._params = params
     self._light_gas_check = 0
-    # default on; a missing key before the param list is rebuilt reads as on
     try:
       self.light_gas_on = params.get_bool("MazdaLightGas")
     except Exception:
@@ -150,7 +150,7 @@ class CarSpecificEventsSP:
       if mads_enabled and CS_SP.zoompilot.lkasArming:
         # LKA back on with lateral coming back, the EPS not delivering yet
         events_sp.zp.add(EventNameZP.stockLkasArming)
-      # Light gas while cruise is on. gasPressedOverride stays the silent override.
+      # light gas: a light press while cruise is on. gasPressedOverride stays the silent override.
       self._light_gas_check += 1
       if self._light_gas_check >= 100:
         self._light_gas_check = 0

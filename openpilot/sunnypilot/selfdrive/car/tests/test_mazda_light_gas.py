@@ -5,6 +5,7 @@ from openpilot.sunnypilot.selfdrive.car.mazda_light_gas import (
   GAS_PRESSED_ON,
   HOLD_S,
   LIGHT_GAS_MAX,
+  PedalCount,
   light_press,
 )
 
@@ -38,11 +39,23 @@ class TestLightGas(unittest.TestCase):
     self.assertEqual(LIGHT_GAS_MAX, 400)
 
   def test_settings_text_matches_the_hold(self):
-    path = Path(__file__).resolve().parents[4] / "selfdrive" / "ui" / "sunnypilot" / "mici" / "layouts" / "gas.py"
-    text = path.read_text()
+    # the switch lives on Settings > driving (layouts/driving.py), not on a page of its own
+    layouts = Path(__file__).resolve().parents[4] / "selfdrive" / "ui" / "sunnypilot" / "mici" / "layouts"
+    text = (layouts / "driving.py").read_text()
+    self.assertIn('"MazdaLightGas"', text)
     self.assertIn("about 1 second", text)
     self.assertNotIn("2.5", text)
+    self.assertFalse((layouts / "gas.py").exists())
     self.assertLessEqual(len("Foot on gas"), 16)
+
+  def test_pedal_count_from_cards_parser(self):
+    from types import SimpleNamespace
+    from opendbc.car import Bus
+    parser = SimpleNamespace(vl={"ENGINE_DATA": {"PEDAL_GAS": 412.0}})
+    CI = SimpleNamespace(can_parsers={Bus.pt: parser})
+    self.assertEqual(PedalCount("mazda", CI).read(), 412)
+    self.assertEqual(PedalCount("toyota", CI).read(), 0)
+    self.assertEqual(PedalCount("mazda", SimpleNamespace(can_parsers={Bus.pt: SimpleNamespace(vl={})})).read(), 0)
 
 
 if __name__ == "__main__":

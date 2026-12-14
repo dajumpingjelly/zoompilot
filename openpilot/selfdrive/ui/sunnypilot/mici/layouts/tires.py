@@ -14,6 +14,7 @@ from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   CARD_H,
   CARD_W,
   MISSING_PSI,
+  MISSING_TEMP_F,
   format_bar,
   format_c,
   format_f,
@@ -21,6 +22,7 @@ from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   format_psi,
   grid_rows,
   layout_corner_card,
+  swap_row,
 )
 from openpilot.system.ui.lib.application import FONT_SCALE, FontWeight, gui_app
 from openpilot.system.ui.lib.multilang import tr
@@ -119,16 +121,26 @@ class TireReadings(Widget):
     self._temperature.set_grid(temperature, footer)
 
   def _values(self):
+    # The daemon labels each reading with the swap setting it used. If the switch was flipped since,
+    # show the mirror right away (FL<->RL, FR<->RR) instead of waiting for the next read.
+    current = int(self._params.get("MazdaTpmsCornerMap", return_default=True) or 0)
     msg = _live()
     if msg is not None:
-      return msg.flPsi, msg.frPsi, msg.rlPsi, msg.rrPsi, msg.flF, msg.frF, msg.rlF, msg.rrF, msg.readUnixMs / 1000.0
+      row = {"fl": msg.flPsi, "fr": msg.frPsi, "rl": msg.rlPsi, "rr": msg.rrPsi,
+             "flF": msg.flF, "frF": msg.frF, "rlF": msg.rlF, "rrF": msg.rrF}
+      if int(msg.cornerMap) != current:
+        row = swap_row(row)
+      return (row["fl"], row["fr"], row["rl"], row["rr"], row["flF"], row["frF"], row["rlF"], row["rrF"],
+              msg.readUnixMs / 1000.0)
     last = _saved(self._params)
     if last is not None:
+      if int(last.get("map", current)) != current:
+        last = swap_row(last)
       return (
         float(last.get("fl", MISSING_PSI)), float(last.get("fr", MISSING_PSI)),
         float(last.get("rl", MISSING_PSI)), float(last.get("rr", MISSING_PSI)),
-        float(last.get("flF", -1000.0)), float(last.get("frF", -1000.0)),
-        float(last.get("rlF", -1000.0)), float(last.get("rrF", -1000.0)),
+        float(last.get("flF", MISSING_TEMP_F)), float(last.get("frF", MISSING_TEMP_F)),
+        float(last.get("rlF", MISSING_TEMP_F)), float(last.get("rrF", MISSING_TEMP_F)),
         float(last["unixMs"]) / 1000.0,
       )
     return (MISSING_PSI, MISSING_PSI, MISSING_PSI, MISSING_PSI, -1000.0, -1000.0, -1000.0, -1000.0, None)

@@ -326,8 +326,8 @@ EVENTS_ZP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.MID, VisualAlert.steerRequired, AudibleAlert.warningSoft, .2),
   },
 
-  # A light foot on the gas while cruise stays engaged. gasPressedOverride is the silent
-  # override (no text, no chime). This one waits 2.5 s of a light press, then says so.
+  # light gas: a light foot on the gas while cruise stays engaged. gasPressedOverride is the silent
+  # override (no text, no chime). This one waits 1 s of a light press, then says so.
   # A firmer press is a deliberate acceleration and does not raise it. prompt plays once.
   EventNameZP.lightGas: {
     ET.WARNING: Alert(

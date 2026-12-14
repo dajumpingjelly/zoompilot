@@ -15,7 +15,6 @@ import openpilot.cereal.messaging as messaging
 from opendbc.car.structs import car
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.selfdrive.pandad import can_list_to_can_capnp
 from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
   ALL_DIDS,
   DID_GAP_S,
@@ -98,7 +97,10 @@ def _empty() -> Pressures:
 class Poller:
   def __init__(self, params: Params):
     self.params = params
-    self.pm = messaging.PubMaster(["sendcan", "customReserved18"])
+    # card is the only sendcan publisher: msgq lets one process publish a service, and a
+    # second PubMaster("sendcan") makes card's next send raise MultiplePublishersError.
+    # The request goes to card, which forwards it (CardExt.tpms_can_sends).
+    self.pm = messaging.PubMaster(["customReservedRawData0", "customReserved18"])
     self.can = messaging.sub_sock("can", timeout=20)
     self.sm = messaging.SubMaster(["selfdriveState", "selfdriveStateSP"])
     self.backoff = PollBackoff()
@@ -131,7 +133,7 @@ class Poller:
       return None
     messaging.drain_sock(self.can, wait_for_one=False)
     frame = read_request(did, pad)
-    self.pm.send("sendcan", can_list_to_can_capnp([(REQUEST_ADDR, frame, bus)], msgtype="sendcan"))
+    self.pm.send("customReservedRawData0", messaging.new_message(None, customReservedRawData0=bytes([bus]) + frame))
     count, nrc = self._recv_did(bus, did, time.monotonic() + DID_TIMEOUT_S)
     if nrc is not None:
       cloudlog.warning(f"mazda tpms DID {did:#06x} negative response {nrc:#04x}")

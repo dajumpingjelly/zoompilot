@@ -102,6 +102,11 @@ def use_github_runner(started: bool, params: Params, CP: car.CarParams) -> bool:
     not params.get_bool("NetworkMetered") and not params.get_bool("GithubRunnerSufficientVoltage"))
 
 
+def _mazda_tpms(started: bool, _params: Params, CP: car.CarParams) -> bool:
+  # The daemon itself re-checks the fingerprint and the latched safety bit.
+  return started and str(CP.carFingerprint) == "MAZDA_CX5_2022"
+
+
 def extend_procs(procs: list[ManagerProcess]) -> list[ManagerProcess]:
   """process_config's list with micd and soundd as AudioProcess, jetlinkd beside
   the model manager, and the GitHub runner at the end."""
@@ -111,6 +116,8 @@ def extend_procs(procs: list[ManagerProcess]) -> list[ManagerProcess]:
   # runs onroad too: jetlinkd holds the USB gadget open for as long as the link
   # is enabled. A gadget whose owner exits leaves the bus, and that is the
   # unplug at every ignition edge this arrangement removes
+  procs.append(PythonProcess("mazdatpmsd", "openpilot.sunnypilot.selfdrive.car.mazda_tpmsd", _mazda_tpms))
+
   jetlinkd = RestartingPythonProcess(jetlink_adapter.OWNER, jetlink_adapter.__name__, jetlink_adapter.should_run)
   at = next((i + 1 for i, p in enumerate(procs) if p.name == "models_manager"), len(procs))
   procs.insert(at, jetlinkd)

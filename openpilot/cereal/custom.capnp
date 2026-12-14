@@ -523,7 +523,29 @@ struct CustomReserved16 @0xfc6241ed8877b611 {
 struct CustomReserved17 @0xa30662f84033036c {
 }
 
+# zoompilot: per-tire pressures from a Mazda diagnostic read (mazda_tpmsd). This was an
+# empty reserved slot; the service name stays customReserved18 so log.capnp is unchanged.
 struct CustomReserved18 @0xc86a3d38d13eb3ef {
+  valid @0 :Bool;          # at least one corner decoded this cycle
+  flPsi @1 :Float32;       # negative means that corner is missing
+  frPsi @2 :Float32;
+  rlPsi @3 :Float32;
+  rrPsi @4 :Float32;
+  raw2a05 @5 :Int16;       # -1 when that DID did not return a count
+  raw2a06 @6 :Int16;
+  raw2a07 @7 :Int16;
+  raw2a08 @8 :Int16;
+  bus @9 :UInt8;           # panda bus the read used
+  cornerMap @10 :UInt8;    # 0 ND2-measured labels, 1 Pelican CX-5 labels
+  readUnixMs @11 :Int64;   # wall time of this sample; 0 if there is no reading
+  flF @12 :Float32;        # tire temperature, °F. Large negative means missing. Unconfirmed DID.
+  frF @13 :Float32;
+  rlF @14 :Float32;
+  rrF @15 :Float32;
+  raw2a0a @16 :Int16;      # -1 when that temperature DID did not return a count
+  raw2a0b @17 :Int16;
+  raw2a0c @18 :Int16;
+  raw2a0d @19 :Int16;
 }
 
 # zoompilot: the liveTorqueParametersSP message (torqued_ext), on the last of sunnypilot's

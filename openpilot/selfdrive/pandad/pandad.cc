@@ -267,6 +267,32 @@ void send_peripheral_state(Panda *panda, PubMaster *pm) {
   pm->send("peripheralState", msg);
 }
 
+// Bus 1 onto the OBD port, only while disengaged and only for a couple of seconds.
+// set_obd does not change the safety model. Engagement clears it before the heartbeat
+// that sets controls_allowed, so a queued tire-pressure frame is rejected.
+void update_tpms_obd_mux(Panda *panda, Params &params, bool engaged, bool engaged_mads, bool is_onroad) {
+  static bool muxed = false;
+  static int held_ticks = 0;
+  const bool request = params.getBool("MazdaTpmsObdRequest");
+  bool want = request && !engaged && !engaged_mads && is_onroad;
+  if (want) {
+    held_ticks++;
+    if (held_ticks > 40) {  // 4 s at 10 Hz: a stuck request must not leave the mux on
+      want = false;
+      params.putBool("MazdaTpmsObdRequest", false);
+    }
+  } else {
+    held_ticks = 0;
+  }
+  if (want != muxed) {
+    panda->set_obd(want);
+    muxed = want;
+  }
+  if (params.getBool("MazdaTpmsObdActive") != muxed) {
+    params.putBool("MazdaTpmsObdActive", muxed);
+  }
+}
+
 void process_panda_state(Panda *panda, PubMaster *pm, bool engaged, bool engaged_mads, bool is_onroad, bool spoofing_started, bool always_offroad,
                          bool eps_flash) {
   auto ignition_opt = send_panda_states(pm, panda, is_onroad, spoofing_started, always_offroad, eps_flash);
@@ -397,6 +423,7 @@ void pandad_run(Panda *panda) {
       engaged_mads = process_mads_heartbeat(&sm);
       always_offroad = panda_safety.getOffroadMode();
       eps_flash = !is_onroad && params.getBool("EpsFlashSession");
+      update_tpms_obd_mux(panda, params, engaged, engaged_mads, is_onroad);
       process_panda_state(panda, &pm, engaged, engaged_mads, is_onroad, spoofing_started, always_offroad, eps_flash);
       panda_safety.configureSafetyMode(is_onroad);
     }

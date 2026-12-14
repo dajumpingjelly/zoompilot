@@ -335,6 +335,18 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"MazdaEpsAnglePlanLead", {PERSISTENT, BOOL, "1"}},  // angle EPS trial switch: the model is told the EPS delay plus 0.15 s (1) or the EPS delay alone (0), read at car start
     {"MazdaRadarMode", {PERSISTENT | BACKUP, INT, "0"}},  // alpha long: silence the radar over UDS (0) or race it (1), read at car start
     {"MazdaTjaButton", {PERSISTENT | BACKUP, BOOL, "0"}},
+    // Tire pressures. The safety bit is latched for a CX-5 at fingerprint. Nothing is sent until
+    // the tires page sets PageOpen. AllowMainBus transmits on the steering bus; leave it off.
+    {"MazdaTpmsAllowMainBus", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"MazdaTpmsCornerMap", {PERSISTENT | BACKUP, INT, "0"}},  // 0: MX-5 measured (default). 1: swap front and rear (CX-5 database labels). Same values as before.
+    {"MazdaTpmsMetric", {PERSISTENT | BACKUP, BOOL, "0"}},  // display only: 0 psi/°F, 1 bar/°C
+    {"MazdaTpmsObdRequest", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION | CLEAR_ON_OFFROAD_TRANSITION, BOOL, "0"}},
+    {"MazdaTpmsObdActive", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION | CLEAR_ON_OFFROAD_TRANSITION, BOOL, "0"}},
+    {"MazdaTpmsLast", {PERSISTENT, JSON}},  // last FL/FR/RL/RR reading for the settings page
+    {"MazdaTpmsPageOpen", {CLEAR_ON_MANAGER_START, BOOL, "0"}},  // tires page is the visible widget
+    {"MazdaLeakAlerts", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"MazdaLeakDismissed", {PERSISTENT, STRING, ""}},
+    {"MazdaTireHistory", {PERSISTENT, JSON}},
     {"ModelManager_CarryOver", {PERSISTENT, JSON}},  // model picks waiting to be re-queued after a selector bump (models/default_bootstrap.py)
     {"OffroadModeRequested", {CLEAR_ON_MANAGER_START, BOOL}},
     {"StockEcuHandBackRequest", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, JSON}},

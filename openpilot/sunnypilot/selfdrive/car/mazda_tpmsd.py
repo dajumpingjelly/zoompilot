@@ -48,17 +48,28 @@ RETRY_AFTER_STOP_S = 60.0
 IDLE_LOG_S = 30.0
 
 
+def _quiet_reason(sm: messaging.SubMaster) -> str:
+  """"" when it is safe to ask, else why not.
+
+  Deliberately the same rule the panda and pandad apply (pandad.cc update_tpms_obd_mux drops the
+  OBD mux while selfdriveState.enabled or mads.enabled, and mazda.h rejects the frame while
+  controls_allowed or controls_allowed_lateral). mads.enabled also covers MADS paused, for
+  example parked with cruise main on, so that case cannot be read until the firmware rule changes."""
+  sm.update(0)
+  if not (sm.alive["selfdriveState"] and sm.valid["selfdriveState"]
+          and sm.alive["selfdriveStateSP"] and sm.valid["selfdriveStateSP"]):
+    return "selfdriveState not live yet"
+  if sm["selfdriveState"].enabled:
+    return "openpilot is engaged"
+  mads = sm["selfdriveStateSP"].mads
+  if mads.enabled or mads.active:
+    return "MADS is enabled (cruise main on, even paused): the panda blocks tire reads"
+  return ""
+
+
 def _quiet(sm: messaging.SubMaster) -> bool:
   """True only when both cruise and MADS lateral are off and those messages are live."""
-  sm.update(0)
-  if not sm.alive["selfdriveState"] or not sm.valid["selfdriveState"]:
-    return False
-  if not sm.alive["selfdriveStateSP"] or not sm.valid["selfdriveStateSP"]:
-    return False
-  if sm["selfdriveState"].enabled:
-    return False
-  mads = sm["selfdriveStateSP"].mads
-  return not mads.enabled and not mads.active
+  return _quiet_reason(sm) == ""
 
 
 def _fingerprint_and_bus(params: Params) -> tuple[str, int | None]:
@@ -114,6 +125,8 @@ class Poller:
     self.pm = messaging.PubMaster(["customReservedRawData0", "customReserved18"])
     self.can = messaging.sub_sock("can", timeout=20)
     self.sm = messaging.SubMaster(["selfdriveState", "selfdriveStateSP"])
+    # A fresh SubMaster has seen nothing, so the first check would read "not live". Wait for a message.
+    self.sm.update(250)
     self.backoff = PollBackoff()
     self._logged_hold = False
     self.last = _empty()
@@ -195,8 +208,10 @@ class Poller:
       time.sleep(0.05)
     return False
 
-  def poll_once(self, bus: int, map_index: int) -> Pressures | None:
-    """None when openpilot is controlling: not a failed read, and the mux is dropped."""
+  def poll_once(self, bus: int, map_index: int, require_page: bool = True) -> Pressures | None:
+    """None when openpilot is controlling: not a failed read, and the mux is dropped.
+
+    require_page is False for the once-a-drive startup read, which runs with the tires page closed."""
     counts: dict[int, int] = {}
     temp_counts: dict[int, int] = {}
     mux = bus == 1
@@ -210,7 +225,7 @@ class Poller:
         return None
       pad = self.pad
       for did in ALL_DIDS:
-        if not self.params.get_bool("MazdaTpmsPageOpen"):
+        if require_page and not self.params.get_bool("MazdaTpmsPageOpen"):
           return None
         if not _quiet(self.sm):
           return None
@@ -288,8 +303,9 @@ class Poller:
       _publish(self.pm, self.last if self.last.valid else _empty(), bus_i, map_index, self.last_unix_ms)
       return
     # Engaged, or the control state is not live yet: do not transmit.
-    if not _quiet(self.sm):
-      self._idle("engaged or selfdriveState not live")
+    why = _quiet_reason(self.sm)
+    if why:
+      self._idle(why)
       if startup and self._engaged():
         self._startup_done = True
       return
@@ -309,7 +325,7 @@ class Poller:
     now = time.monotonic()
     self.last_poll = now
     self._next_poll = now + POLL_PERIOD_S
-    sample = self.poll_once(bus, map_index)
+    sample = self.poll_once(bus, map_index, require_page=page)
     if sample is None:
       return
     replied = bool(sample.raw) or bool(sample.raw_temp)

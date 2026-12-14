@@ -9,8 +9,16 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-# Instrument cluster. Response is 0x728. Confirmed as a diagnostic address by
-# OBD apps on the Skyactiv platform; not confirmed on this car's comma harness.
+# THE ONE PLACE to change what is asked. card_ext.py and mazda_tpmsd.py both read these.
+# The panda safety hook (opendbc/safety/modes/mazda.h: MAZDA_TPMS_REQ and mazda_tpms_payload_ok)
+# repeats the address and the DID ranges, and the panda firmware must be rebuilt to change them.
+#
+# Instrument cluster ("IC" in FORScan). Request 0x720, response 0x728, service 0x22.
+# Same request IDs as the Torque Pro / Car Scanner custom PIDs for Skyactiv Mazdas:
+#   mazdas247.com AA-Torque thread (2025 CX-5 T): header 720, 222A05-08 kPa = A*1.373, 222A0A-0D deg C = A-50
+#   OBDb Mazda-CX-5 signalset (github.com/OBDb/Mazda-CX-5): hdr 720 / rax 728, same DIDs, A*1373/100000 bar
+#   drive2.ru 2025 CX-5 (2G) write-up: Car Scanner profile "Mazda SKYACTIV", FORScan module IC, same PIDs
+# Not confirmed on this car's comma harness.
 REQUEST_ADDR = 0x720
 RESPONSE_ADDR = 0x728
 
@@ -25,9 +33,11 @@ KPA_NUMERATOR = 1373
 KPA_DENOMINATOR = 1000.0
 PSI_PER_KPA = 0.145037738
 
+# Sensors only transmit every minute or two while the car is parked and more often once the wheels turn
+# (drive2.ru write-up); the cluster answers with 0 until it has a sample. Corners fill in as they wake.
 # Physically checked by deflating each corner on a US ND2 MX-5, not on a CX-5.
 CORNER_MAP_ND2 = {"fl": 0x2A05, "fr": 0x2A07, "rl": 0x2A06, "rr": 0x2A08}
-# Pelican/OBDb labels for a 2016-2025 CX-5, including replies they attribute to
+# Pelican/OBDb labels (OBDb Mazda-CX-5: 2A05 RL, 2A06 FL, 2A07 RR, 2A08 FR) for a 2016-2025 CX-5, including replies they attribute to
 # a 2025 CX-5. Front and rear are swapped relative to the ND2 measurement.
 CORNER_MAP_PELICAN = {"fl": 0x2A06, "fr": 0x2A08, "rl": 0x2A05, "rr": 0x2A07}
 CORNER_MAPS = (CORNER_MAP_ND2, CORNER_MAP_PELICAN)

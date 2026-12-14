@@ -11,6 +11,7 @@ from openpilot.selfdrive.ui.mici.widgets.button import BigCircleButton
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigDialog
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.cruise import CruiseLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.developer import DeveloperLayoutMiciSP
+from openpilot.selfdrive.ui.sunnypilot.mici.layouts.gas import GasLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.display import DisplayLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.models import ModelsLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.software import SoftwareLayoutSP
@@ -102,6 +103,11 @@ class SettingsLayoutSP(OP.SettingsLayout):
     self._disable_offroad_btn.set_click_callback(lambda: self._handle_always_offroad(False))
     self._disable_offroad_btn.set_visible(lambda: ui_state.always_offroad)
 
+    gas_panel = GasLayoutMici()
+    gas_btn = SettingsBigButton(tr("light gas"), "", gui_app.texture("icons_mici/wheel.png", 64, 64))
+    gas_btn.set_click_callback(lambda: gui_app.push_widget(gas_panel))
+    gas_btn.set_visible(lambda: ui_state.offroad_brand() == "mazda")
+
     items = self._scroller._items.copy()
     for i, btn in enumerate(sp_buttons):
       items.insert(1 + i, btn)
@@ -116,6 +122,7 @@ class SettingsLayoutSP(OP.SettingsLayout):
     items.insert(0, self._disable_offroad_btn)
     # end slot: enable-offroad (right of developer)
     items.append(self._enable_offroad_btn_offroad)
+    items.append(gas_btn)
 
     self._scroller._items.clear()
     for item in items:

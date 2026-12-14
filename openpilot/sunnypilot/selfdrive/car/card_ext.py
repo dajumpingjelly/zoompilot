@@ -103,6 +103,8 @@ class CardExt:
     fill_angle_eps(CS_SP.zoompilot.angleEps, self.car_state, self.controller)
     # the PCM's coast line, on the brands whose carstate models it (logged only)
     fill_coast_model(CS_SP.zoompilot.coastModel, self.car_state)
+    # Mazda ENGINE_DATA PEDAL_GAS raw count, for the light-gas alert. 0 on a car that does not set it.
+    CS_SP.zoompilot.pedalGas = int(getattr(self.car_state, "pedal_gas", 0)) & 0xFFFF
 
   @property
   def stock_ecu_state(self) -> StockEcuState:

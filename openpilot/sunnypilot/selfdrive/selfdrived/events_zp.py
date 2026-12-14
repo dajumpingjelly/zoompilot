@@ -325,7 +325,7 @@ EVENTS_ZP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "Foot on gas",
       "car won't brake",
       AlertStatus.userPrompt, AlertSize.mid,
-      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1, creation_delay=2.5),
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1, creation_delay=1.0),
   },
 }
 

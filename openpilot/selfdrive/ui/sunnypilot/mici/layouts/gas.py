@@ -16,7 +16,7 @@ class GasLayoutMici(NavScroller):
     toggle = GasToggle(
       tr("light gas alert"),
       "MazdaLightGas",
-      description=tr("On by default. While cruise is on, a light press held for about 2.5 seconds shows "
+      description=tr("On by default. While cruise is on, a light press held for about 1 second shows "
                      "Foot on gas on the driving screen and chimes once. Letting off clears it. "
                      "A harder press, the kind you use to speed up, does not alert."),
     )

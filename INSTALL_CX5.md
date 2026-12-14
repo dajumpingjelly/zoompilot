@@ -7,6 +7,16 @@ This branch is zoompilot `develop` at `71d74367`, plus two Mazda CX-5 extras, fo
 
 Neither extra was tried on a car. The tire corner order and the light-pedal cutoff are the ones from the patch notes, not a measurement of this car.
 
+## GitHub name the installer clones
+
+Setup clones `https://github.com/dajumpingjelly/openpilot.git` and checks out `cx5`. The commits are on `dajumpingjelly/zoompilot`. GitHub serves the installer name after this rename, the same way `zoompilot/main` resolves:
+
+1. Open https://github.com/dajumpingjelly/zoompilot/settings
+2. Rename the repository to `openpilot` and save.
+3. Rename it back to `zoompilot` and save.
+
+https://github.com/dajumpingjelly/openpilot then redirects here. Do that before the comma install below. This branch was pushed without that redirect: the token used here can push branches and cannot rename the repository.
+
 ## Install
 
 1. On the comma, open **Settings**, then **software**, and uninstall. The device reboots into setup.
@@ -18,7 +28,7 @@ Neither extra was tried on a car. The tire corner order and the light-pedal cuto
 dajumpingjelly/cx5
 ```
 
-The full address is `https://installer.comma.ai/dajumpingjelly/cx5`. That clones this fork's `cx5` branch. The comma installer asks GitHub for `dajumpingjelly/openpilot`, and that name redirects to `dajumpingjelly/zoompilot`.
+The full address is `https://installer.comma.ai/dajumpingjelly/cx5`. That clones branch `cx5` through the `dajumpingjelly/openpilot` redirect from the section above.
 
 Leave the device on Wi-Fi until setup finishes. It also clones `opendbc` from `https://github.com/dajumpingjelly/opendbc.git`.
 

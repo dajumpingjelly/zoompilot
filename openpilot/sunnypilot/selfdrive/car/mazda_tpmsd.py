@@ -36,6 +36,15 @@ from openpilot.sunnypilot.selfdrive.car.mazda_tpms import (
 
 FINGERPRINT = "MAZDA_CX5_2022"
 
+# card sets ControlsReady, then pandad still has to switch the panda into the Mazda safety mode.
+# Frames sent before that are dropped, so every read in that gap would fail and count against the backoff.
+READY_SETTLE_S = 4.0
+# The old backoff stopped for the rest of the drive. One bad start (car not ready) left the
+# page dashed until the next ignition, so a stopped poller tries again after this long.
+RETRY_AFTER_STOP_S = 60.0
+# Say why nothing is being sent, at most this often (swaglog "mazda tpms idle: ...").
+IDLE_LOG_S = 30.0
+
 
 def _quiet(sm: messaging.SubMaster) -> bool:
   """True only when both cruise and MADS lateral are off and those messages are live."""
@@ -114,6 +123,24 @@ class Poller:
     self._page_was_open = False
     self._startup_done = False
     self._last_alert = ""
+    self._ready_since = 0.0
+    self._stopped_at = 0.0
+    self._idle_logged: dict[str, float] = {}
+
+  def _idle(self, reason: str) -> None:
+    now = time.monotonic()
+    if now - self._idle_logged.get(reason, -IDLE_LOG_S) >= IDLE_LOG_S:
+      self._idle_logged[reason] = now
+      cloudlog.warning(f"mazda tpms idle: {reason}")
+
+  def _controls_ready(self) -> bool:
+    """card has initialized and the panda has had time to take the car safety mode."""
+    if not self.params.get_bool("ControlsReady"):
+      self._ready_since = 0.0
+      return False
+    if self._ready_since == 0.0:
+      self._ready_since = time.monotonic()
+    return time.monotonic() - self._ready_since >= READY_SETTLE_S
 
   def _recv_did(self, bus: int, did: int, deadline: float) -> tuple[int | None, int | None]:
     while time.monotonic() < deadline:
@@ -162,6 +189,7 @@ class Poller:
       if not _quiet(self.sm):
         return None
       if mux and not self._set_mux(True):
+        self._idle("OBD multiplexer did not switch on (pandad MazdaTpmsObdActive)")
         return _empty()
       if not _quiet(self.sm):
         return None
@@ -230,16 +258,29 @@ class Poller:
     fingerprint, bus = _fingerprint_and_bus(self.params)
     map_index = int(self.params.get("MazdaTpmsCornerMap", return_default=True) or 0)
     bus_i = bus if bus is not None else 0
+    if self.backoff.stopped:
+      if self._stopped_at == 0.0:
+        self._stopped_at = time.monotonic()
+      elif time.monotonic() - self._stopped_at >= RETRY_AFTER_STOP_S:
+        self.backoff.failures = self.backoff.limit - 1
+        self._stopped_at = 0.0
+        self._next_poll = 0.0
     if fingerprint != FINGERPRINT or bus is None or self.backoff.stopped:
       if bus is None and fingerprint == FINGERPRINT and not self._logged_hold:
         cloudlog.warning("mazda tpms page is open but the safety bit was not latched this drive")
         self._logged_hold = True
+      self._idle(f"fingerprint={fingerprint!r} bus={bus} stopped={self.backoff.stopped}")
       _publish(self.pm, self.last if self.last.valid else _empty(), bus_i, map_index, self.last_unix_ms)
       return
     # Engaged, or the control state is not live yet: do not transmit.
     if not _quiet(self.sm):
+      self._idle("engaged or selfdriveState not live")
       if startup:
         self._startup_done = True
+      return
+    # card not initialized yet, or the panda is not in the car safety mode yet: a read now cannot work.
+    if not self._controls_ready():
+      self._idle("waiting for card (ControlsReady) and the panda safety mode")
       return
     if startup and not page and self.last_poll == 0.0:
       due = True

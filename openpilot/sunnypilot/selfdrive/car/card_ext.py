@@ -4,6 +4,8 @@ Copyright (c) 2026-, Zeph Leggett.
 This file is part of zoompilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import time
+
 import openpilot.cereal.messaging as messaging
 from opendbc.car import structs
 from opendbc.car.can_definitions import CanData
@@ -12,6 +14,9 @@ from openpilot.cereal import custom, log
 from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.car.stock_ecu_handback import StockEcuHandBackServer
 from openpilot.sunnypilot.selfdrive.car.mazda_tpms import ALL_DIDS, REQUEST_ADDR
+
+# a tire request older than this was queued before card could send it; the daemon has given up on it
+TPMS_MAX_AGE_S = 1.0
 
 ANGLE_EPS_CAUSES = set(custom.CarStateZP.AngleEps.Cause.schema.enumerants)
 
@@ -123,19 +128,26 @@ class CardExt:
 
   def tpms_can_sends(self, CC) -> list[CanData]:
     """mazdatpmsd's UDS 0x22 tire reads, sent on card's sendcan. Dropped while openpilot
-    steers or controls speed; the panda checks every frame again."""
+    steers or controls speed; the panda checks every frame again.
+
+    The daemon asks for one DID at a time and waits for the answer, so only the newest request
+    matters. Older ones (queued while card was not running controls yet) are dropped, and at most
+    one frame goes out per call, which keeps the panda's 50 ms gap between tire frames."""
     if self.tpms_sock is None:
       return []
-    out: list[CanData] = []
+    latest = None
     for raw in messaging.drain_sock_raw(self.tpms_sock):
-      with log.Event.from_bytes(raw) as evt:
-        dat = bytes(evt.customReservedRawData0)
-      if CC.latActive or CC.longActive or len(dat) != 9 or dat[0] not in (0, 1):
-        continue
-      if dat[1:3] != bytes([0x03, 0x22]) or ((dat[3] << 8) | dat[4]) not in ALL_DIDS:
-        continue
-      out.append(CanData(REQUEST_ADDR, dat[1:], dat[0]))
-    return out
+      latest = raw
+    if latest is None:
+      return []
+    with log.Event.from_bytes(latest) as evt:
+      dat = bytes(evt.customReservedRawData0)
+      age_s = (time.monotonic() * 1e9 - evt.logMonoTime) / 1e9
+    if CC.latActive or CC.longActive or age_s > TPMS_MAX_AGE_S or len(dat) != 9 or dat[0] not in (0, 1):
+      return []
+    if dat[1:3] != bytes([0x03, 0x22]) or ((dat[3] << 8) | dat[4]) not in ALL_DIDS:
+      return []
+    return [CanData(REQUEST_ADDR, dat[1:], dat[0])]
 
   def update_params(self) -> None:
     # rides card's params thread, keeping param reads off the 100 Hz path

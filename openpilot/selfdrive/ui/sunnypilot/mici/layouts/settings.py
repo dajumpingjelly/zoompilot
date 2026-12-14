@@ -19,6 +19,7 @@ from openpilot.selfdrive.ui.sunnypilot.mici.layouts.steering import SteeringLayo
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.sunnylink import SunnylinkLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.tires import TiresLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.trips import TripsLayoutMici
+from openpilot.selfdrive.ui.sunnypilot.mici.layouts.turbo import TurboLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.visuals import VisualsLayoutMici
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.sunnypilot.ui_state import set_always_offroad
@@ -33,6 +34,12 @@ OP.SoftwareLayoutMici = SoftwareLayoutSP
 
 SP_ICON = "../../sunnypilot/selfdrive/assets/offroad"
 BIG_ICON_SIZE = 110
+
+
+class TurboSettingsButton(SettingsBigButton):
+  def _get_label_font_size(self):
+    # "turbo cooldown" is 492 px wide in Inter Bold 64, past the card's 322 px; 40 keeps it on one line (307 px).
+    return 40
 
 
 class SunnylinkBigButton(SettingsBigButton):
@@ -108,6 +115,11 @@ class SettingsLayoutSP(OP.SettingsLayout):
     gas_btn.set_click_callback(lambda: gui_app.push_widget(gas_panel))
     gas_btn.set_visible(lambda: ui_state.offroad_brand() == "mazda")
 
+    turbo_panel = TurboLayoutMici()
+    turbo_btn = TurboSettingsButton(tr("turbo cooldown"), "", gui_app.texture("icons_mici/wheel.png", 64, 64))
+    turbo_btn.set_click_callback(lambda: gui_app.push_widget(turbo_panel))
+    turbo_btn.set_visible(lambda: ui_state.offroad_brand() == "mazda")
+
     items = self._scroller._items.copy()
     for i, btn in enumerate(sp_buttons):
       items.insert(1 + i, btn)
@@ -123,6 +135,7 @@ class SettingsLayoutSP(OP.SettingsLayout):
     # end slot: enable-offroad (right of developer)
     items.append(self._enable_offroad_btn_offroad)
     items.append(gas_btn)
+    items.append(turbo_btn)
 
     self._scroller._items.clear()
     for item in items:

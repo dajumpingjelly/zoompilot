@@ -7,13 +7,14 @@ See the LICENSE.md file in the root directory for more details.
 import time
 
 import openpilot.cereal.messaging as messaging
-from opendbc.car import structs
+from opendbc.car import Bus, structs
 from opendbc.car.can_definitions import CanData
 from opendbc.sunnypilot.car.stock_ecu import StockEcuState
 from openpilot.cereal import custom, log
 from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.car.stock_ecu_handback import StockEcuHandBackServer
 from openpilot.sunnypilot.selfdrive.car.mazda_tpms import ALL_DIDS, REQUEST_ADDR
+from openpilot.sunnypilot.selfdrive.car import mazda_turbo_cooldown as turbo
 
 # a tire request older than this was queued before card could send it; the daemon has given up on it
 TPMS_MAX_AGE_S = 1.0
@@ -91,6 +92,14 @@ class CardExt:
     self.handback = StockEcuHandBackServer(params)
     # tire-pressure reads queued by mazdatpmsd (customReservedRawData0: bus byte + 8-byte frame)
     self.tpms_sock = messaging.sub_sock("customReservedRawData0", conflate=False) if CP.brand == "mazda" else None
+    # turbo cooldown estimate (mazda_turbo_cooldown.py): on Mazda only, toggled by MazdaTurboCooldown
+    self.CI = CI
+    self.params = params
+    self.turbo = turbo.TurboCooldown() if CP.brand == "mazda" else None
+    self.turbo_on = True
+    self.coolant_raw: int | None = None
+    self.turbo_t: float | None = None
+    self.turbo_error_logged = False
 
   def update_v_cruise_post(self, CS, CS_SP) -> None:
     helper = self.v_cruise_helper
@@ -115,6 +124,41 @@ class CardExt:
     fill_coast_model(CS_SP.zoompilot.coastModel, self.car_state)
     # Mazda ENGINE_DATA PEDAL_GAS raw count, for the light-gas alert. 0 on a car that does not set it.
     CS_SP.zoompilot.pedalGas = int(getattr(self.car_state, "pedal_gas", 0)) & 0xFFFF
+    self.update_turbo(CS, CS_SP)
+
+  def observe_can(self, can_list) -> None:
+    """Coolant from CHECK_AND_TEMP (0x420, bus 0), which the Mazda carstate does not parse."""
+    if self.turbo is None:
+      return
+    for _, frames in can_list:
+      for address, dat, src in frames:
+        if address == turbo.COOLANT_ADDR and src == 0 and len(dat) >= 1:
+          self.coolant_raw = dat[0]
+
+  def update_turbo(self, CS, CS_SP) -> None:
+    CS_SP.zoompilot.coolantTemp = turbo.coolant_c(self.coolant_raw) if self.coolant_raw is not None else -100.0
+    if self.turbo is None:
+      return
+    # a bug here must never cost card its loop: the estimate just stops
+    try:
+      now = time.monotonic()
+      dt = 0.01 if self.turbo_t is None else min(0.1, max(0.0, now - self.turbo_t))
+      self.turbo_t = now
+      if not self.turbo_on:
+        self.turbo.update(dt, 0.0, 0.0, 0.0, 0.0, False)
+        return
+      rpm = float(self.CI.can_parsers[Bus.pt].vl["ENGINE_DATA"]["RPM"])
+      parked = CS.gearShifter == structs.CarState.GearShifter.park and CS.standstill
+      coolant = turbo.coolant_c(self.coolant_raw) if self.coolant_raw is not None else None
+      self.turbo.update(dt, rpm, CS_SP.zoompilot.pedalGas, CS.vEgo, CS.aEgo, parked, coolant)
+      CS_SP.zoompilot.turboWaitS = float(self.turbo.show_wait_s)
+      CS_SP.zoompilot.turboSafe = self.turbo.safe_now
+    except Exception:
+      if not self.turbo_error_logged:
+        self.turbo_error_logged = True
+        from openpilot.common.swaglog import cloudlog
+        cloudlog.exception("mazda turbo cooldown: estimate stopped")
+      self.turbo = None
 
   @property
   def stock_ecu_state(self) -> StockEcuState:
@@ -152,3 +196,8 @@ class CardExt:
   def update_params(self) -> None:
     # rides card's params thread, keeping param reads off the 100 Hz path
     self.handback.update_params()
+    if self.turbo is not None:
+      try:
+        self.turbo_on = self.params.get_bool("MazdaTurboCooldown")
+      except Exception:
+        self.turbo_on = True  # a missing key before the param list is rebuilt reads as on

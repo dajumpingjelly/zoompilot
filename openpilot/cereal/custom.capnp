@@ -649,6 +649,8 @@ struct OnroadEventZP @0xeff60a9f4d5cb12f {
     angleEpsProtocol @21;
     angleEpsFlashLocked @22;
     lightGas @23;
+    turboCooling @24;
+    turboCooled @25;
   }
 }
 
@@ -744,6 +746,13 @@ struct CarStateZP @0xc879af11c43cb400 {
   # ENGINE_DATA PEDAL_GAS raw count from the Mazda carstate (0-4095). 0 on every other car,
   # and until the first frame. Not a percent: the DBC's "%" label does not match this scale.
   pedalGas @8 :UInt16;
+  # Mazda 2.5T turbo cooldown (sunnypilot/selfdrive/car/mazda_turbo_cooldown.py), written by card.
+  # Engine coolant from CHECK_AND_TEMP (0x420), deg C; -100 until the first frame or on other cars.
+  coolantTemp @9 :Float32;
+  # Seconds of idling the estimate still wants while parked after a drive. 0 when no countdown.
+  turboWaitS @10 :Float32;
+  # True for a few seconds after a countdown reached zero in Park: safe to shut off.
+  turboSafe @11 :Bool;
 
   struct CoastModel {
     # a known gear: the line below means something

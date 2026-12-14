@@ -1,11 +1,12 @@
 # Use the zoompilot opendbc fork. Changes to this file make submodule sync refresh
-# legacy URLs.
+# legacy URLs. cx5 points opendbc at dajumpingjelly/opendbc so the tire-read and
+# pedal commits travel with this branch.
 [submodule "panda"]
   path = panda
   url = https://github.com/zoompilot/panda.git
 [submodule "opendbc"]
   path = opendbc_repo
-  url = https://github.com/zoompilot/opendbc.git
+  url = https://github.com/dajumpingjelly/opendbc.git
 [submodule "jetlink"]
   path = jetlink_repo
   url = https://github.com/zoompilot/jetlink.git

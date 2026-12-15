@@ -3,7 +3,7 @@
 This branch is zoompilot `develop` at `71d74367`, plus three Mazda CX-5 extras, for a comma 4. Tires and light gas are also on their own branches (`cx5-tires`, `cx5-light-gas`) with one pull request each; `cx5` is the combined branch to install.
 
 - **Tires.** Settings shows a **tires** card after the car has been recognized as a Mazda. Open it for the four pressures. Temperatures are on the next card and may stay blank. The comma asks the car only while that page is on screen (and once per drive for leak alerts).
-- **Light gas.** While cruise is on, a light foot held on the gas for about 1 second puts `Foot on gas` / `car won't brake` on the driving screen and chimes once. Its switch is under Settings > **driving** (docs/zoompilot/mazda-light-gas.md).
+- **Light gas.** While cruise is on, a press of up to a quarter of the pedal held for about 1 second puts `Foot on gas` / `car won't brake` on the driving screen and chimes repeatedly until you let off. Its switch is under Settings > **driving** (docs/zoompilot/mazda-light-gas.md).
 - **Turbo cooldown.** Parked after a drive, the driving screen counts down an estimated idle time, then says `Safe to shut off` (docs/zoompilot/mazda-turbo-cooldown.md). Settings shows a **turbo cooldown** card.
 
 Tires are explained in docs/zoompilot/mazda-tires.md.

@@ -14,18 +14,19 @@ Mazda CAN parser (PedalCount), which already parses ENGINE_DATA, and logs it as
 carStateSP.zoompilot.pedalGas. Nothing in opendbc changes for this. Full throttle is about 3600-4000
 of that count (see LIGHT_GAS_MAX).
 
-A press at or under LIGHT_GAS_MAX is the accidental one. Above that, the
-driver is asking for acceleration and this stays quiet. The alert itself is
-OnroadEventZP.lightGas, which waits HOLD_S before it draws. gasPressedOverride
-stays the silent override.
+A press at or under LIGHT_GAS_MAX (1000 raw, 25 % of the pedal) is the one this
+watches for. Above that, the driver is asking for real acceleration and this stays
+quiet. The alert itself is OnroadEventZP.lightGas, which waits HOLD_S before it
+draws and then chimes on repeat (AudibleAlert.promptRepeat) for as long as the
+press lasts. gasPressedOverride stays the silent override.
 """
 
 GAS_PRESSED_ON = 32
-# About 10 % of full throttle. PEDAL_GAS is a 10-bit value at 0.1 % per bit in the top 10 of the
+# 25 % of full throttle. PEDAL_GAS is a 10-bit value at 0.1 % per bit in the top 10 of the
 # 12 bits the DBC reads (commaai/opendbc PR 4183: 100 % is raw 1000 there, 4000 in this 12-bit count),
 # and 137 public MAZDA_CX5_2022 segments topped out at 3588 raw during hard acceleration.
-# 10 % of 4000 is 400.
-LIGHT_GAS_MAX = 400
+# 25 % of 4000 is exactly 1000 (about 28 % of that logged 3588 peak, so a hard pull never alerts).
+LIGHT_GAS_MAX = 1000
 HOLD_S = 1.0
 
 

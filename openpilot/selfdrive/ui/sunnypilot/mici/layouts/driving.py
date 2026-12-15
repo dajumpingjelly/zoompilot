@@ -22,9 +22,10 @@ class DrivingLayoutMiciSP(DrivingLayoutMici):
     self._light_gas = LightGasToggle(
       tr("light gas alert"),
       "MazdaLightGas",
-      description=tr("On by default. While cruise is on, a light press held for about 1 second shows "
-                     "Foot on gas on the driving screen and chimes once. Letting off clears it. "
-                     "A harder press, the kind you use to speed up, does not alert."),
+      description=tr("On by default. While cruise is on, a press of up to a quarter of the pedal held "
+                     "for about 1 second shows Foot on gas on the driving screen and chimes "
+                     "repeatedly. Letting off stops the chime and clears it. A harder press, the "
+                     "kind you use to speed up, does not alert."),
     )
     self._light_gas.set_visible(lambda: ui_state.offroad_brand() == "mazda")
     self._scroller.add_widget(self._light_gas)

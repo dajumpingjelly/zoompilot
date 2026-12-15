@@ -16,6 +16,7 @@ from openpilot.selfdrive.ui.sunnypilot.mici.layouts.models import ModelsLayoutMi
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.software import SoftwareLayoutSP
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.steering import SteeringLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.sunnylink import SunnylinkLayoutMici
+from openpilot.selfdrive.ui.sunnypilot.mici.layouts.tires import TiresLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.trips import TripsLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.visuals import VisualsLayoutMici
 from openpilot.selfdrive.ui.ui_state import ui_state
@@ -72,6 +73,12 @@ class SettingsLayoutSP(OP.SettingsLayout):
       btn.set_click_callback(lambda p=panel: gui_app.push_widget(p))
       sp_buttons.append(btn)
 
+    # tires: the tires card, Mazda only (tires.py)
+    tires_panel = TiresLayoutMici()
+    tires_btn = SettingsBigButton(tr("tires"), "", gui_app.texture("icons_mici/settings/tire.png", 64, 64))
+    tires_btn.set_click_callback(lambda: gui_app.push_widget(tires_panel))
+    tires_btn.set_visible(lambda: ui_state.offroad_brand() == "mazda")
+
     sunnylink_panel = SunnylinkLayoutMici()
     sunnylink_btn = SunnylinkBigButton(tr("sunnylink"), "", gui_app.texture("../../sunnypilot/selfdrive/assets/icons_mici/sunnylink.png", 76, 44))
     sunnylink_btn.set_click_callback(lambda: gui_app.push_widget(sunnylink_panel))
@@ -101,7 +108,9 @@ class SettingsLayoutSP(OP.SettingsLayout):
       items.insert(1 + i, btn)
     # sunnylink sits right after software (base order: toggles, network, device,
     # software, firehose, developer, shifted by the sp panels above)
-    items.insert(len(sp_buttons) + 4, sunnylink_btn)
+    # tires: the tires card goes right after the sp panels; sunnylink moves one slot to make room
+    items.insert(1 + len(sp_buttons), tires_btn)
+    items.insert(len(sp_buttons) + 5, sunnylink_btn)
 
     # front slots (only one ever visible at a time): exit-always-offroad, then enable-onroad
     items.insert(0, self._enable_offroad_btn_onroad)

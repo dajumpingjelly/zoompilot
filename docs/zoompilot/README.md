@@ -16,6 +16,7 @@ repo; a `tools/mazda_long/...` path in these notes is relative to that repo.
 - mazda-angle-eps.md: the openpilot side of the angle EPS (research firmware, not on a car):
   controller selection, saturation, events, the angleEps log fields
 - mazda-fingerprinting.md: VIN decode table and the EPS-swap fallback
+- mazda-tires.md: tire pressures on the comma 4 tires card, the swap switch, leak notes
 - mads.md: the two lateral machines, engaging with the brake held in pause mode
 - lateral-tune.md: v0/v1/v2 lineage, the v2 mechanisms and their attribution, the
   steer-limit classifier, the speed-bin learner and its cache

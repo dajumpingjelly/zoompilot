@@ -116,3 +116,31 @@ sections:
     - type: capability
       field: toyota_tss2
       equals: true
+- id: mazda
+  title: Mazda Settings
+  description: ''
+  items:
+  - key: MazdaTpmsCornerMap
+    widget: multiple_button
+    title: Tire Corner Labels
+    description: >-
+      MX-5 measured was checked by deflating tires on an ND Miata, not on a CX-5. CX-5 database is
+      the Pelican label set, which swaps front and rear relative to that. On a comma 4 this is the
+      swap front to rear switch. Unconfirmed on this car either way.
+    options:
+    - value: 0
+      label: MX-5 measured
+    - value: 1
+      label: CX-5 database
+    enablement:
+    - $ref: '#/macros/not_engaged'
+  - key: MazdaTpmsAllowMainBus
+    widget: toggle
+    needs_onroad_cycle: true
+    title: Tire Pressures on the Steering Bus
+    description: >-
+      Off by default. Turn on only if the discovery script got answers on the camera harness
+      (bus 0) and none on the OBD port. That bus also carries steering and cruise. Requests still
+      stop while openpilot is engaged. Read when the car starts.
+    enablement:
+    - $ref: '#/macros/offroad'

@@ -9,6 +9,7 @@ from opendbc.sunnypilot.car.stock_ecu import StockEcuState
 from openpilot.cereal import custom
 from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.car.stock_ecu_handback import StockEcuHandBackServer
+from openpilot.sunnypilot.selfdrive.car.mazda_tpms_send import TpmsForwarder  # tires
 
 ANGLE_EPS_CAUSES = set(custom.CarStateZP.AngleEps.Cause.schema.enumerants)
 
@@ -81,6 +82,8 @@ class CardExt:
     self.controller = CI.CC
     self.car_state = CI.CS
     self.handback = StockEcuHandBackServer(params)
+    # tires: mazdatpmsd's reads go out on card's sendcan (mazda_tpms_send.py)
+    self.tpms = TpmsForwarder(CP.brand)
 
   def update_v_cruise_post(self, CS, CS_SP) -> None:
     helper = self.v_cruise_helper
@@ -113,6 +116,10 @@ class CardExt:
     self.v_cruise_helper.cruise_arbiter.gate_send_button(CC_SP)
     self.handback.update(CC.enabled, self.stock_ecu_state, CC_SP)
     return CC_SP
+
+  def tpms_can_sends(self, CC) -> list:
+    """tires: the newest queued tire read, if openpilot is not steering or cruising."""
+    return self.tpms.can_sends(CC)
 
   def update_params(self) -> None:
     # rides card's params thread, keeping param reads off the 100 Hz path

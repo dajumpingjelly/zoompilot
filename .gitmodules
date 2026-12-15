@@ -1,11 +1,12 @@
 # Use the zoompilot opendbc fork. Changes to this file make submodule sync refresh
-# legacy URLs.
+# legacy URLs. Tires: opendbc comes from dajumpingjelly/opendbc for the panda's
+# tire-read allow-list (mazda.h).
 [submodule "panda"]
   path = panda
   url = https://github.com/zoompilot/panda.git
 [submodule "opendbc"]
   path = opendbc_repo
-  url = https://github.com/zoompilot/opendbc.git
+  url = https://github.com/dajumpingjelly/opendbc.git
 [submodule "jetlink"]
   path = jetlink_repo
   url = https://github.com/zoompilot/jetlink.git

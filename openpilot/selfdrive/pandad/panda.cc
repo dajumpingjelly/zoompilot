@@ -32,6 +32,10 @@ void Panda::set_safety_model(cereal::CarParams::SafetyModel safety_model, uint16
   handle->control_write(0xdc, (uint16_t)safety_model, safety_param);
 }
 
+void Panda::set_obd(bool obd) {
+  handle->control_write(0xdb, obd ? 1U : 0U, 0);
+}
+
 void Panda::set_alternative_experience(uint16_t alternative_experience, uint16_t safety_param_sp) {
   handle->control_write(0xdf, alternative_experience, safety_param_sp);
 }

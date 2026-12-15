@@ -54,6 +54,12 @@ def set_alternative_experience(CP: structs.CarParams, CP_SP: structs.CarParamsSP
 
 
 def set_car_specific_params(CP: structs.CarParams, CP_SP: structs.CarParamsSP, params: Params):
+  if CP.brand == "mazda" and CP.safetyConfigs:
+    from openpilot.sunnypilot.selfdrive.car.mazda_tpms import safety_param_bits
+    bits = safety_param_bits(params.get_bool("MazdaTpmsAllowMainBus"))
+    if str(CP.carFingerprint) == "MAZDA_CX5_2022" and bits:
+      CP.safetyConfigs[0].safetyParam |= bits
+
   if CP.brand == "hyundai":
     # TODO-SP: This should be separated from MADS module for future implementations
     #          Use "HyundaiLongitudinalMainCruiseToggleable" param

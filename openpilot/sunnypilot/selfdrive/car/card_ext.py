@@ -9,6 +9,7 @@ from opendbc.sunnypilot.car.stock_ecu import StockEcuState
 from openpilot.cereal import custom
 from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.car.stock_ecu_handback import StockEcuHandBackServer
+from openpilot.sunnypilot.selfdrive.car.mazda_tpms_send import TpmsForwarder  # tires
 
 ANGLE_EPS_CAUSES = set(custom.CarStateZP.AngleEps.Cause.schema.enumerants)
 
@@ -75,12 +76,17 @@ class CardExt:
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, params: Params, sm, v_cruise_helper, CI) -> None:
     self.sm = sm
     self.v_cruise_helper = v_cruise_helper
+    # light gas (mazda_light_gas.py): Mazda's raw PEDAL_GAS count, from card's own CAN parser
+    from openpilot.sunnypilot.selfdrive.car.mazda_light_gas import PedalCount
+    self.light_gas_pedal = PedalCount(CP.brand, CI)
     # The stock ECU transition contract (opendbc/sunnypilot/car/stock_ecu.py): a controller that
     # silences a stock ECU under openpilot longitudinal exposes `stock_ecu_state`; nothing
     # brand-specific is read here. The hand-back server answers the lifecycle's requests off it.
     self.controller = CI.CC
     self.car_state = CI.CS
     self.handback = StockEcuHandBackServer(params)
+    # tires: mazdatpmsd's reads go out on card's sendcan (mazda_tpms_send.py)
+    self.tpms = TpmsForwarder(CP.brand)
 
   def update_v_cruise_post(self, CS, CS_SP) -> None:
     helper = self.v_cruise_helper
@@ -103,6 +109,8 @@ class CardExt:
     fill_angle_eps(CS_SP.zoompilot.angleEps, self.car_state, self.controller)
     # the PCM's coast line, on the brands whose carstate models it (logged only)
     fill_coast_model(CS_SP.zoompilot.coastModel, self.car_state)
+    # light gas: the raw pedal count the alert reads (0 on other brands)
+    CS_SP.zoompilot.pedalGas = self.light_gas_pedal.read()
 
   @property
   def stock_ecu_state(self) -> StockEcuState:
@@ -113,6 +121,10 @@ class CardExt:
     self.v_cruise_helper.cruise_arbiter.gate_send_button(CC_SP)
     self.handback.update(CC.enabled, self.stock_ecu_state, CC_SP)
     return CC_SP
+
+  def tpms_can_sends(self, CC) -> list:
+    """tires: the newest queued tire read, if openpilot is not steering or cruising."""
+    return self.tpms.can_sends(CC)
 
   def update_params(self) -> None:
     # rides card's params thread, keeping param reads off the 100 Hz path

@@ -11,6 +11,7 @@ from openpilot.selfdrive.ui.mici.widgets.button import BigCircleButton
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigDialog
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.cruise import CruiseLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.developer import DeveloperLayoutMiciSP
+from openpilot.selfdrive.ui.sunnypilot.mici.layouts.driving import DrivingLayoutMiciSP  # light gas
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.display import DisplayLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.models import ModelsLayoutMici
 from openpilot.selfdrive.ui.sunnypilot.mici.layouts.software import SoftwareLayoutSP
@@ -28,6 +29,8 @@ from openpilot.system.ui.lib.multilang import tr
 # register.
 OP.DeveloperLayoutMici = DeveloperLayoutMiciSP
 OP.SoftwareLayoutMici = SoftwareLayoutSP
+# light gas: Settings > driving carries the light gas alert switch (layouts/driving.py)
+OP.DrivingLayoutMici = DrivingLayoutMiciSP
 
 SP_ICON = "../../sunnypilot/selfdrive/assets/offroad"
 BIG_ICON_SIZE = 110

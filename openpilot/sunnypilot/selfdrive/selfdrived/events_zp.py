@@ -316,6 +316,19 @@ EVENTS_ZP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       AlertStatus.userPrompt, AlertSize.mid,
       Priority.MID, VisualAlert.steerRequired, AudibleAlert.warningSoft, .2),
   },
+
+  # light gas: a light foot on the gas while cruise stays engaged. gasPressedOverride is the silent
+  # override (no text, no chime). This one waits 1 s of a press up to 25 % of the pedal, then says so
+  # and chimes on repeat. promptRepeat loops warning.wav until the alert goes away (soundd plays a
+  # looping sound only while selfdrive state carries it), so letting off the pedal ends the chime.
+  # A firmer press is a deliberate acceleration and does not raise it.
+  EventNameZP.lightGas: {
+    ET.WARNING: Alert(
+      "Foot on gas",
+      "car won't brake",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.promptRepeat, .1, creation_delay=1.0),
+  },
 }
 
 

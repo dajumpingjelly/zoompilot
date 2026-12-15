@@ -15,8 +15,6 @@ repo; a `tools/mazda_long/...` path in these notes is relative to that repo.
   button as the MADS switch
 - mazda-angle-eps.md: the openpilot side of the angle EPS (research firmware, not on a car):
   controller selection, saturation, events, the angleEps log fields
-- mazda-turbo-cooldown.md: the 2.5T's real temperature signals, the turbo heat estimate and
-  its park countdown
 - mazda-fingerprinting.md: VIN decode table and the EPS-swap fallback
 - mazda-tires.md: tire pressures on the comma 4 tires card, the swap switch, leak notes
 - mads.md: the two lateral machines, engaging with the brake held in pause mode

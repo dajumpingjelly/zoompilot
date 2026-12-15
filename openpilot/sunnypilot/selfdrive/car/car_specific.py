@@ -160,11 +160,6 @@ class CarSpecificEventsSP:
           self.light_gas_on = True
       if self.light_gas_on and CS.cruiseState.enabled and light_press(CS.gasPressed, CS_SP.zoompilot.pedalGas):
         events_sp.zp.add(EventNameZP.lightGas)
-      # turbo cooldown, parked after a drive (card writes these; 0/False with the toggle off)
-      if CS_SP.zoompilot.turboWaitS > 0:
-        events_sp.zp.add(EventNameZP.turboCooling)
-      elif CS_SP.zoompilot.turboSafe:
-        events_sp.zp.add(EventNameZP.turboCooled)
 
     self.update_stock_ecu(CS, CS_SP, events_sp)
     return events_sp

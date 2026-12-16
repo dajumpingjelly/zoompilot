@@ -87,7 +87,11 @@ class ManagerProcess(ABC):
       if self.proc.exitcode is None and retry:
         cloudlog.info(f"killing {self.name} with SIGKILL")
         self.signal(signal.SIGKILL)
-        self.proc.join()
+        join_process(self.proc, 5)
+        if self.proc.exitcode is None:
+          # stuck in the kernel (D state, e.g. a hung umount): SIGKILL lands only when it leaves.
+          # Don't block the manager forever; keep the handle and look again on the next stop.
+          cloudlog.error(f"{self.name} still alive 5 s after SIGKILL, not waiting longer")
 
     ret = self.proc.exitcode
     cloudlog.info(f"{self.name} is dead with {ret}")

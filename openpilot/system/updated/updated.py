@@ -65,6 +65,16 @@ class WaitTimeHelper:
   def sleep(self, t: float) -> None:
     self.ready_event.wait(timeout=t)
 
+  def wait_for_user(self) -> None:
+    # manual updates: block until Settings signals a check (SIGUSR1) or a download (SIGHUP).
+    # No timeout, so nothing runs on a timer. A signal that arrived before this call stays
+    # recorded in user_request and is handled right away.
+    while self.user_request == UserRequest.NONE:
+      self.ready_event.clear()
+      if self.user_request != UserRequest.NONE:
+        break
+      self.ready_event.wait()
+
 def write_time_to_param(params, param) -> None:
   t = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
   params.put(param, t, block=True)
@@ -429,16 +439,20 @@ def main() -> None:
     update_failed_count = 0 # TODO: Load from param?
     wait_helper = WaitTimeHelper()
 
-    # invalidate old finalized update
-    set_consistent_flag(False)
+    # manual updates: a finalized update waiting for the next reboot is left alone at startup
+    # (stock cleared its ready flag here on every updated start).
 
     # set initial state
     params.put("UpdaterState", "idle", block=True)
 
+    # manual updates: nothing runs on its own. No overlay setup, check, fetch or download until
+    # the user asks from Settings > software (check for update / download update, or picking a
+    # target branch, which asks for a check).
+    cloudlog.info("manual updates: waiting for a check or download from Settings")
+
     # Run the update loop
-    first_run = True
     while True:
-      wait_helper.ready_event.clear()
+      wait_helper.wait_for_user()
 
       # Attempt an update
       exception = None
@@ -446,12 +460,13 @@ def main() -> None:
         # TODO: reuse overlay from previous updated instance if it looks clean
         init_overlay()
 
-        # ensure we have some params written soon after startup
-        updater.set_params(False, update_failed_count, exception)
-
-        if not system_time_valid() or first_run:
-          first_run = False
-          wait_helper.sleep(60)
+        if not system_time_valid():
+          # the clock is not set yet (no network time): report it and wait for the next request
+          cloudlog.warning("manual updates: system time not valid, not checking")
+          exception = "system time not valid"
+          params.put("UpdaterState", "idle", block=True)
+          updater.set_params(False, update_failed_count, exception)
+          wait_helper.user_request = UserRequest.NONE
           continue
 
         update_failed_count += 1
@@ -480,11 +495,12 @@ def main() -> None:
           returncode=e.returncode
         )
         exception = f"command failed: {e.cmd}\n{e.output}"
-        OVERLAY_INIT.unlink(missing_ok=True)
+        # manual updates: keep .overlay_init, so the next user request reuses the mounted
+        # overlay instead of unmounting and rebuilding it after a failed command (network, git)
       except Exception as e:
         cloudlog.exception("uncaught updated exception, shouldn't happen")
         exception = str(e)
-        OVERLAY_INIT.unlink(missing_ok=True)
+        # manual updates: keep .overlay_init (see above)
 
       try:
         params.put("UpdaterState", "idle", block=True)
@@ -493,9 +509,8 @@ def main() -> None:
       except Exception:
         cloudlog.exception("uncaught updated exception while setting params, shouldn't happen")
 
-      # infrequent attempts if we successfully updated recently
+      # manual updates: back to waiting for the next request from Settings, no timed retry
       wait_helper.user_request = UserRequest.NONE
-      wait_helper.sleep(5*60 if update_failed_count > 0 else 1.5*60*60)
 
 
 if __name__ == "__main__":
